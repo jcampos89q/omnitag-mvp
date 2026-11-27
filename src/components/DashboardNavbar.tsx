@@ -178,7 +178,7 @@ const baseNavItems: NavItem[] = [
     section: 'gestion',
     colorClass: 'from-rose-50/80 to-white border-rose-200',
     iconBgClass: 'bg-rose-600 text-white',
-    description: 'Buzón retenido por el escudo 1-3★'
+    description: 'Buzón retenido por el escudo 1-2★'
   },
   {
     name: 'Estadísticas',
@@ -268,7 +268,7 @@ export default function DashboardNavbar({
   } else {
     const allowedHrefs: string[] = ['/dashboard']
     if (hasNfc) {
-      allowedHrefs.push('/dashboard/vcard', '/dashboard/leads', '/dashboard/analytics')
+      allowedHrefs.push('/dashboard/vcard', '/dashboard/leads', '/dashboard/devices', '/dashboard/feedback', '/dashboard/analytics')
     }
     if (hasPlate) {
       if (!allowedHrefs.includes('/dashboard/devices')) allowedHrefs.push('/dashboard/devices')

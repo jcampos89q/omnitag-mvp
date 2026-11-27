@@ -415,7 +415,7 @@ export default function BillingClient({
                 </li>
                 <li className="flex items-center gap-2">
                   <Check className="w-4 h-4 text-amber-600 shrink-0 font-bold" />
-                  <span><b>🛡️ Escudo Anti-Quejas</b> (4-5★ a Google / 1-3★ privado)</span>
+                  <span><b>🛡️ Escudo Anti-Quejas</b> (3-5★ a Google / 1-2★ privado)</span>
                 </li>
                 <li className="flex items-center gap-2">
                   <Check className="w-4 h-4 text-amber-600 shrink-0 font-bold" />
@@ -594,7 +594,7 @@ export default function BillingClient({
               </li>
               <li className="flex items-center gap-2">
                 <Check className="w-4 h-4 text-purple-600 shrink-0 font-bold" />
-                <span><b>🛡️ Escudo Anti-Quejas</b> (5★ a Google / 1-3★ Privado)</span>
+                <span><b>🛡️ Escudo Anti-Quejas</b> (3-5★ a Google / 1-2★ Privado)</span>
               </li>
               <li className="flex items-center gap-2">
                 <Check className="w-4 h-4 text-purple-600 shrink-0 font-bold" />

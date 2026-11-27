@@ -4,7 +4,8 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { ArrowLeft, UserCircle2 } from 'lucide-react'
 import PublicMenuClient from './PublicMenuClient'
-import { resolveTheme, getGoogleFontUrl, getFontFamilyCss } from '@/lib/themes'
+import { resolveTheme } from '@/lib/themes'
+import { getSelfHostedThemeFontClassName } from '@/lib/themeFonts'
 import { recordPageViewScan } from '@/lib/analytics'
 import PublicPoweredBy from '@/components/PublicPoweredBy'
 import LanguageSelector from '@/components/LanguageSelector'
@@ -125,22 +126,15 @@ export default async function PublicMenuPage({
   ])
 
   const theme = resolveTheme(menu.theme)
-  const fontUrl = getGoogleFontUrl(theme.font_family)
-  const fontFamilyCss = getFontFamilyCss(theme.font_family)
+  const themeFontClass = getSelfHostedThemeFontClassName(theme.font_family)
 
   return (
     <>
-      {/* Pre-conexión DNS y optimización de fuentes Google Fonts */}
-      <link rel="preconnect" href="https://fonts.googleapis.com" />
-      <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-      <link rel="stylesheet" href={fontUrl} />
-
       <div 
-        className="min-h-screen flex flex-col transition-colors duration-300"
+        className={`min-h-screen flex flex-col transition-colors duration-300 ${themeFontClass}`}
         style={{ 
           backgroundColor: theme.bg_color, 
           color: theme.text_color,
-          fontFamily: fontFamilyCss
         }}
       >
         {/* Barra superior de regreso al Hub / vCard (si existe) */}

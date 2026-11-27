@@ -1,3 +1,5 @@
+import { cache } from 'react'
+import { unstable_cache, revalidateTag } from 'next/cache'
 import { getAdminClient } from '@/lib/supabase/admin'
 
 export interface WhiteLabelBrandConfig {
@@ -34,6 +36,39 @@ export const DEFAULT_OMNITAG_BRAND: WhiteLabelBrandConfig = {
   primary_color: 'indigo',
   website_url: '/',
   hide_omnitag_branding: false,
+}
+
+type PublicBrandResult = {
+  brandName: string
+  partnerId: string | null
+  isWhiteLabel: boolean
+}
+
+const BRAND_MEM_TTL_MS = 120_000
+
+function getBrandMemMap(): Map<string, { expiresAt: number; value: PublicBrandResult }> {
+  const g = globalThis as Record<string, unknown>
+  if (!g.__omnitagPublicBrandCache) {
+    g.__omnitagPublicBrandCache = new Map<string, { expiresAt: number; value: PublicBrandResult }>()
+  }
+  return g.__omnitagPublicBrandCache as Map<string, { expiresAt: number; value: PublicBrandResult }>
+}
+
+export function invalidatePublicBrandCache(ownerId?: string) {
+  const mem = getBrandMemMap()
+  if (ownerId) {
+    mem.delete(ownerId)
+  } else {
+    mem.clear()
+  }
+  try {
+    revalidateTag('public-brand', { expire: 0 })
+    if (ownerId) {
+      revalidateTag(`public-brand:${ownerId}`, { expire: 0 })
+    }
+  } catch {
+    // Ignorar fuera de contexto de Server Action / Route Handler
+  }
 }
 
 /**
@@ -140,15 +175,8 @@ export async function resolveUserWhiteLabel(userId?: string | null, isAdmin = fa
   }
 }
 
-/**
- * Marca pública que debe mostrarse en las páginas públicas (vCard, menú, citas, lealtad) de un negocio.
- * - Negocio de un Sub-Cliente de Agencia -> marca de la Agencia (nunca OmniTag).
- * - Negocio de una Agencia con marca propia -> su propia marca.
- * - Cliente directo de OmniTag -> OmniTag.
- */
-export async function getPublicBrandForOwner(ownerId?: string | null): Promise<{ brandName: string; partnerId: string | null; isWhiteLabel: boolean }> {
-  const fallback = { brandName: 'OmniTag', partnerId: null, isWhiteLabel: false }
-  if (!ownerId) return fallback
+async function fetchPublicBrandUncached(ownerId: string): Promise<PublicBrandResult> {
+  const fallback: PublicBrandResult = { brandName: 'OmniTag', partnerId: null, isWhiteLabel: false }
   try {
     const adminClient = getAdminClient()
     const { data: ownerAuth } = await adminClient.auth.admin.getUserById(ownerId)
@@ -177,28 +205,62 @@ export async function getPublicBrandForOwner(ownerId?: string | null): Promise<{
   }
 }
 
-/**
- * Obtiene la configuración de marca pública de un Distribuidor por su ID (para /register?partner=ID)
- */
-export async function getPartnerBrandById(partnerId?: string | null): Promise<WhiteLabelBrandConfig | null> {
-  if (!partnerId) return null
-  try {
-    const adminClient = getAdminClient()
-    const { data: authData } = await adminClient.auth.admin.getUserById(partnerId)
-    const meta = authData?.user?.user_metadata || {}
-    if (!meta.is_reseller) return null
+const fetchPublicBrandNextCached = unstable_cache(
+  async (ownerId: string) => fetchPublicBrandUncached(ownerId),
+  ['omnitag-public-brand-v1'],
+  { revalidate: 300, tags: ['public-brand'] }
+)
 
-    const cfg = meta.white_label_config as WhiteLabelBrandConfig | undefined
-    return {
-      ...DEFAULT_OMNITAG_BRAND,
-      ...(cfg || {}),
-      brand_name: cfg?.brand_name || authData?.user?.user_metadata?.full_name || 'Partner Autorizado',
-      hide_omnitag_branding: true,
-    }
-  } catch {
-    return null
+/**
+ * Marca pública que debe mostrarse en las páginas públicas (vCard, menú, citas, lealtad) de un negocio.
+ * Con deduplicación por request (React cache), caché en memoria L1 (120s) y Data Cache de Next.js (300s).
+ */
+export const getPublicBrandForOwner = cache(async (ownerId?: string | null): Promise<PublicBrandResult> => {
+  const fallback: PublicBrandResult = { brandName: 'OmniTag', partnerId: null, isWhiteLabel: false }
+  if (!ownerId) return fallback
+
+  const mem = getBrandMemMap()
+  const now = Date.now()
+  const hit = mem.get(ownerId)
+  if (hit && hit.expiresAt > now) {
+    return hit.value
   }
-}
+
+  const resolved = await fetchPublicBrandNextCached(ownerId)
+  mem.set(ownerId, { expiresAt: now + BRAND_MEM_TTL_MS, value: resolved })
+  return resolved
+})
+
+const fetchPartnerBrandNextCached = unstable_cache(
+  async (partnerId: string): Promise<WhiteLabelBrandConfig | null> => {
+    try {
+      const adminClient = getAdminClient()
+      const { data: authData } = await adminClient.auth.admin.getUserById(partnerId)
+      const meta = authData?.user?.user_metadata || {}
+      if (!meta.is_reseller) return null
+
+      const cfg = meta.white_label_config as WhiteLabelBrandConfig | undefined
+      return {
+        ...DEFAULT_OMNITAG_BRAND,
+        ...(cfg || {}),
+        brand_name: cfg?.brand_name || authData?.user?.user_metadata?.full_name || 'Partner Autorizado',
+        hide_omnitag_branding: true,
+      }
+    } catch {
+      return null
+    }
+  },
+  ['omnitag-partner-brand-v1'],
+  { revalidate: 300, tags: ['public-brand'] }
+)
+
+/**
+ * Obtiene la configuración de marca pública de un Distribuidor por su ID (para /register?partner=ID y RootLayout)
+ */
+export const getPartnerBrandById = cache(async (partnerId?: string | null): Promise<WhiteLabelBrandConfig | null> => {
+  if (!partnerId) return null
+  return fetchPartnerBrandNextCached(partnerId)
+})
 
 /**
  * Normaliza un dominio o URL ingresado por la agencia o recibido en el header Host.
@@ -217,6 +279,16 @@ export function normalizeDomain(raw?: string | null): string {
 export const AGENCY_PORTAL_HOST = 'app.omnitag.site'
 export const AGENCY_PORTAL_BASE_URL = `https://${AGENCY_PORTAL_HOST}`
 export const AGENCIES_SALES_HOST = 'agencias.omnitag.site'
+export const CANONICAL_PLATFORM_ORIGIN = 'https://www.omnitag.site'
+
+/**
+ * Normaliza una URL que se va a grabar en un chip NFC o código QR para evitar saltos 308 (ej. omnitag.site -> www.omnitag.site).
+ */
+export function normalizeCanonicalNfcUrl(rawUrl: string): string {
+  const trimmed = (rawUrl || '').trim()
+  if (!trimmed) return trimmed
+  return trimmed.replace(/^https?:\/\/omnitag\.site(?=\/|$)/i, CANONICAL_PLATFORM_ORIGIN)
+}
 
 export function isAgencyPortalHost(rawHost?: string | null): boolean {
   return normalizeDomain(rawHost) === AGENCY_PORTAL_HOST
@@ -257,6 +329,7 @@ const DOMAIN_CACHE_TTL_MS = 60_000
 
 export function invalidateDomainCache() {
   ;(globalThis as Record<string, unknown>).__omnitagDomainCache = undefined
+  invalidatePublicBrandCache()
 }
 
 /**
@@ -325,7 +398,7 @@ export async function resolvePartnerByDomain(
  * De lo contrario usa https://www.omnitag.site.
  */
 export async function getPublicBaseUrlForOwner(ownerId?: string | null): Promise<string> {
-  const fallback = 'https://www.omnitag.site'
+  const fallback = CANONICAL_PLATFORM_ORIGIN
   if (!ownerId) return fallback
   try {
     const adminClient = getAdminClient()

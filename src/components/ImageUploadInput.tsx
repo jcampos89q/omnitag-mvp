@@ -100,8 +100,9 @@ export default function ImageUploadInput({
       setCurrentUrl(localPreview)
       onImageChange?.(localPreview)
 
-      // 2. Comprimir imagen para optimizar carga
-      const compressedBlob = await compressImage(file, 1920, 0.85)
+      // 2. Comprimir imagen según su uso visual (512px para avatares/logos, 1280px para banners)
+      const targetMaxWidth = shape === 'banner' ? 1280 : 512
+      const compressedBlob = await compressImage(file, targetMaxWidth, 0.82)
 
       // 3. Subir directo a Supabase Storage desde el cliente
       const supabase = createClient()

@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import { getAdminClient } from '@/lib/supabase/admin'
 import { uploadMediaFile } from '@/lib/supabase/storage'
 import { revalidatePath } from 'next/cache'
+import { invalidatePublicScanCaches } from '@/lib/publicDataCache'
 import { redirect } from 'next/navigation'
 import { getUserPlanInfo } from '@/lib/plans'
 import { formatScheduleSummaryText } from '@/lib/schedule'
@@ -230,6 +231,7 @@ export async function saveVCard(formData: FormData) {
       }
     }
 
+    invalidatePublicScanCaches()
     revalidatePath('/dashboard/vcard')
     revalidatePath('/', 'layout')
   } catch (err: any) {

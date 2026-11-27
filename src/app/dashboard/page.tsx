@@ -259,7 +259,7 @@ export default async function DashboardPage() {
                 <span className="text-lg font-black text-emerald-700 mt-1 block">
                   {primaryDevice?.review_filter_enabled !== false ? 'PROTEGIDO 5★' : 'INACTIVO'}
                 </span>
-                <span className="text-[10px] text-gray-500">4-5★ a Google • 1-3★ a buzón</span>
+                <span className="text-[10px] text-gray-500">3-5★ a Google • 1-2★ a buzón</span>
               </div>
               <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
                 <ShieldCheck className="w-5 h-5" />
@@ -605,7 +605,7 @@ export default async function DashboardPage() {
                   {isEn ? `You have ${feedbackCount} pending private feedback` : `Tienes ${feedbackCount} ${feedbackCount === 1 ? 'queja privada pendiente' : 'quejas privadas pendientes'}`}
                 </p>
                 <p className="text-[11px] text-red-800/90 mt-0.5">
-                  {isEn ? 'Shielded 1-3 star reviews captured before reaching Google Maps. Contact them directly to resolve their experience.' : 'Clientes que calificaron con 1-3 estrellas capturados por tu Escudo. Contáctalos directamente para solucionar su caso antes de que califiquen en Google Maps.'}
+                  {isEn ? 'Shielded 1-2 star reviews captured before reaching Google Maps. Contact them directly to resolve their experience.' : 'Clientes que calificaron con 1-2 estrellas capturados por tu Escudo. Contáctalos directamente para solucionar su caso antes de que califiquen en Google Maps.'}
                 </p>
               </div>
             </div>
@@ -774,7 +774,7 @@ export default async function DashboardPage() {
             {
               href: '/dashboard/feedback',
               title: isEn ? 'Private Feedback' : 'Quejas Privadas',
-              description: isEn ? 'Shielded 1-3 star customer feedback' : 'Buzón retenido 1-3 estrellas',
+              description: isEn ? 'Shielded 1-2 star customer feedback' : 'Buzón retenido 1-2 estrellas',
               icon: AlertTriangle,
               iconBg: 'bg-rose-600 text-white',
               cardBg: 'from-rose-50/70 to-white border-rose-200/80 hover:border-rose-400',
@@ -823,7 +823,7 @@ export default async function DashboardPage() {
           ]
 
           const visibleModules = (!planInfo.canAccessProSuite && (hasNfcCard || accountType === 'professional'))
-            ? allVisualModules.filter(m => ['/dashboard/vcard', '/dashboard/leads', '/dashboard/analytics', '/dashboard/billing', '/dashboard/settings'].includes(m.href))
+            ? allVisualModules.filter(m => ['/dashboard/vcard', '/dashboard/leads', '/dashboard/devices', '/dashboard/feedback', '/dashboard/analytics', '/dashboard/billing', '/dashboard/settings'].includes(m.href))
             : allVisualModules.filter(m => !(industryConfig.hiddenHrefs || []).includes(m.href))
 
           return (

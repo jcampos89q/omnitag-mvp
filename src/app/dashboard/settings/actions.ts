@@ -3,6 +3,8 @@
 import { createClient } from '@/lib/supabase/server'
 import { getAdminClient } from '@/lib/supabase/admin'
 import { revalidatePath } from 'next/cache'
+import { invalidatePublicBrandCache } from '@/lib/whitelabel'
+import { invalidatePublicScanCaches } from '@/lib/publicDataCache'
 import { SUPPORTED_CURRENCIES } from '@/lib/currency'
 import { getEffectiveUser } from '@/lib/auth/effectiveUser'
 import { 
@@ -57,6 +59,8 @@ export async function updateCurrencySetting(formData: FormData) {
       .eq('user_id', user.id)
   ])
 
+  invalidatePublicBrandCache(user.id)
+  invalidatePublicScanCaches()
   revalidatePath('/dashboard/settings')
   revalidatePath('/dashboard/appointments')
   revalidatePath('/dashboard/menus')
@@ -148,6 +152,8 @@ export async function lockInitialIndustryAction(formData: FormData) {
   revalidatePath('/', 'layout')
   revalidatePath('/dashboard', 'layout')
   revalidatePath('/dashboard')
+  invalidatePublicBrandCache(user.id)
+  invalidatePublicScanCaches()
   revalidatePath('/dashboard/settings')
 
   return { success: true, industry: normalized }
@@ -178,14 +184,18 @@ export async function updateIndustrySetting(formData: FormData) {
   const db = isImpersonating ? admin : supabase
 
   // Verificar si es administrador (los admins y cuando estás en soporte ghost mode no tienen bloqueo de 30 días)
-  const { data: profile } = await db
-    .from('users')
-    .select('industry, is_admin, account_type')
-    .eq('id', user.id)
-    .maybeSingle()
+  const [{ data: profile }, { data: targetAuthData }] = await Promise.all([
+    db
+      .from('users')
+      .select('industry, is_admin, account_type')
+      .eq('id', user.id)
+      .maybeSingle(),
+    admin.auth.admin.getUserById(user.id)
+  ])
 
+  const currentMetadata = targetAuthData?.user?.user_metadata || user.user_metadata || {}
   const isAdmin = Boolean(profile?.is_admin || realAdmin)
-  const lastChangedAtRaw = user.user_metadata?.industry_changed_at as string | undefined
+  const lastChangedAtRaw = currentMetadata.industry_changed_at as string | undefined
 
   if (!isAdmin && lastChangedAtRaw) {
     const lastChanged = new Date(lastChangedAtRaw).getTime()
@@ -218,7 +228,7 @@ export async function updateIndustrySetting(formData: FormData) {
   // Registrar marca de tiempo del cambio para el bloqueo de 30 días
   await admin.auth.admin.updateUserById(user.id, {
     user_metadata: {
-      ...(user.user_metadata || {}),
+      ...currentMetadata,
       industry: normalized,
       industry_locked: true,
       industry_changed_at: nowIso,
@@ -231,6 +241,8 @@ export async function updateIndustrySetting(formData: FormData) {
   revalidatePath('/', 'layout')
   revalidatePath('/dashboard', 'layout')
   revalidatePath('/dashboard')
+  invalidatePublicBrandCache(user.id)
+  invalidatePublicScanCaches()
   revalidatePath('/dashboard/settings')
   revalidatePath('/dashboard/menus')
   revalidatePath('/dashboard/comandas')
@@ -275,6 +287,8 @@ export async function updateBusinessPaymentConfigAction(formData: FormData) {
 
   if (error) throw new Error(error.message)
 
+  invalidatePublicBrandCache(user.id)
+  invalidatePublicScanCaches()
   revalidatePath('/dashboard/settings')
   revalidatePath('/dashboard/menus')
   revalidatePath('/dashboard/appointments')
@@ -307,6 +321,8 @@ export async function updateCustomPublicBrandAction(formData: FormData) {
 
   if (error) throw new Error(error.message)
 
+  invalidatePublicBrandCache(user.id)
+  invalidatePublicScanCaches()
   revalidatePath('/dashboard/settings')
   revalidatePath('/v', 'layout')
   revalidatePath('/m', 'layout')

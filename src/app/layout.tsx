@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { headers } from "next/headers";
 import { getPartnerBrandById } from "@/lib/whitelabel";
-import { I18nProvider } from "@/lib/i18n/context";
+import { LocaleProvider } from "@/lib/i18n/locale-context";
 import { Locale, DEFAULT_LOCALE } from "@/lib/i18n/config";
 import "./globals.css";
 
@@ -97,9 +97,9 @@ export default async function RootLayout({
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col bg-white text-gray-900 selection:bg-black selection:text-white">
-        <I18nProvider initialLocale={locale}>
+        <LocaleProvider initialLocale={locale}>
           {children}
-        </I18nProvider>
+        </LocaleProvider>
       </body>
     </html>
   );

@@ -51,7 +51,7 @@ export default async function FeedbackPage() {
             Buzón Privado de Quejas y Reclamos
           </h1>
           <p className="text-gray-500 text-xs sm:text-sm mt-1">
-            Reseñas negativas (1 a 3 estrellas) interceptadas por tu <b>Escudo Anti-Quejas</b> antes de que pudieran publicarse en Google Maps. Úsalas para contactar al cliente, solucionar su inconformidad y convertirlo en un cliente fiel.
+            Reseñas negativas (1 o 2 estrellas) interceptadas por tu <b>Escudo Anti-Quejas</b> antes de que pudieran publicarse en Google Maps. Úsalas para contactar al cliente, solucionar su inconformidad y convertirlo en un cliente fiel.
           </p>
         </div>
 

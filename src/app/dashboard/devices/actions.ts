@@ -3,6 +3,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { getAdminClient } from '@/lib/supabase/admin'
 import { revalidatePath } from 'next/cache'
+import { invalidatePublicScanCaches } from '@/lib/publicDataCache'
 import { redirect } from 'next/navigation'
 import { getEffectiveUser } from '@/lib/auth/effectiveUser'
 import { getPublicBaseUrlForOwner } from '@/lib/whitelabel'
@@ -116,6 +117,7 @@ export async function createDevice(formData: FormData) {
     redirect('/dashboard/devices?error=true')
   }
 
+  invalidatePublicScanCaches()
   revalidatePath('/dashboard/devices')
   revalidatePath('/dashboard/admin')
   redirect('/dashboard/devices?success=true')
@@ -135,6 +137,7 @@ export async function deleteDevice(formData: FormData) {
     .eq('id', deviceId)
     .eq('user_id', user.id)
 
+  invalidatePublicScanCaches()
   revalidatePath('/dashboard/devices')
   revalidatePath('/dashboard/admin')
 }
@@ -180,6 +183,7 @@ export async function toggleReviewFilter(deviceId: string) {
     throw new Error(updateError.message)
   }
 
+  invalidatePublicScanCaches()
   revalidatePath('/dashboard/devices')
   revalidatePath('/dashboard/admin')
   return { success: true, enabled: newStatus }
@@ -290,6 +294,7 @@ export async function claimPhysicalPlate(formData: FormData) {
     })
     .or(`card_token.eq.${cleanTagId},card_token.ilike.${cleanTagId}`)
 
+  invalidatePublicScanCaches()
   revalidatePath('/dashboard')
   revalidatePath('/dashboard/devices')
   revalidatePath('/dashboard/google-business')

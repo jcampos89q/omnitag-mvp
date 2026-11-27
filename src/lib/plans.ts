@@ -248,9 +248,10 @@ export async function getUserPlanInfo(supabase: SupabaseClient, userId?: string)
   const canAccessVCard = canAccessProSuite || (isHardwareActive && hasNfcCard)
   const canAccessLeads = canAccessProSuite || (isHardwareActive && hasNfcCard)
 
-  // Placa de Reseñas, Quejas Privadas y Google Maps: Abiertos por 1 año garantizado para quienes compraron Placa NFC, o con Pro Suite
-  const canAccessReviewPlate = canAccessProSuite || (isHardwareActive && hasReviewPlate)
-  const canAccessFeedback = canAccessProSuite || (isHardwareActive && hasReviewPlate)
+  // Placa/Enlace de Reseñas y Quejas Privadas: Abiertos por 1 año garantizado para quienes compraron Placa NFC o Tarjeta NFC (vCard), o con Pro Suite
+  const canAccessReviewPlate = canAccessProSuite || (isHardwareActive && (hasReviewPlate || hasNfcCard))
+  const canAccessFeedback = canAccessProSuite || (isHardwareActive && (hasReviewPlate || hasNfcCard))
+  // Google Maps & SEO: Exclusivo de Placa NFC o Pro Suite
   const canAccessGoogleBusiness = canAccessProSuite || (isHardwareActive && hasReviewPlate)
 
   // Estadísticas: Abiertas por 1 año para cualquier comprador de hardware, o con Pro Suite

@@ -102,8 +102,8 @@ export const es = {
       title: 'Smart Review: Filtro Inteligente de Reseñas en Google Maps',
       desc: 'Impulsa las opiniones 5 estrellas de clientes satisfechos directamente en tu ficha pública de Google Maps, mientras que las quejas o inconformidades se desvían a un buzón privado para que gerencia las resuelva internamente.',
       bullets: [
-        'Redirección automática de valoraciones 4-5 estrellas a Google Maps',
-        'Buzón confidencial para valoraciones de 1-3 estrellas',
+        'Redirección automática de valoraciones 3-5 estrellas a Google Maps',
+        'Buzón confidencial para valoraciones de 1-2 estrellas',
         'Protección activa de tu reputación digital local frente a reclamos públicos',
       ],
     },
@@ -213,7 +213,7 @@ export const es = {
       {
         badge: 'Google Reviews',
         q: '¿Cómo protege a mi negocio el Escudo de Reseñas de Google Maps?',
-        a: 'Cuando un cliente escanea el código QR o abre el enlace Smart Review: si califica con 4 o 5 estrellas, se le redirige directo a tu ficha oficial de Google Maps para publicar su reseña positiva. Si califica con 1 a 3 estrellas, se abre un buzón confidencial para que gerencia resuelva la queja en privado antes de que dañe la reputación pública del negocio.',
+        a: 'Cuando un cliente escanea el código QR o abre el enlace Smart Review: si califica de 3 a 5 estrellas, se le redirige directo a tu ficha oficial de Google Maps para publicar su reseña positiva. Si califica con 1 o 2 estrellas, se abre un buzón confidencial para que gerencia resuelva la queja en privado antes de que dañe la reputación pública del negocio.',
       },
       {
         badge: 'Activación Inmediata',

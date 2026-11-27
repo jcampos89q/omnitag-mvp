@@ -85,8 +85,8 @@ export default function DevicesManager({
 
   const handleToggleFilter = async (deviceId: string) => {
     const targetDevice = devicesList.find(d => d.id === deviceId)
-    // Si no es PRO y va a intentar activarlo
-    if (!isPro && !targetDevice?.review_filter_enabled) {
+    // Si no tiene acceso PRO ni hardware habilitado (Placa o vCard activa) y va a intentar activarlo
+    if (!isPro && !hasReviewPlate && !targetDevice?.review_filter_enabled) {
       setProModalFeature({
         name: 'Escudo Anti-Quejas para Google Reviews',
         desc: 'El filtro inteligente de reseñas de 5 estrellas y el libro digital de quejas privadas es una función exclusiva del Plan PRO.'
@@ -130,19 +130,22 @@ export default function DevicesManager({
   const [googlePlace, setGooglePlace] = useState<PlaceDetails | null>(null)
 
   const handleCreateSubmit = (e: React.FormEvent<HTMLFormElement>) => {
-    // Si no es PRO y ya tiene 1 dispositivo registrado
-    if (!isPro && devices.length >= 1) {
+    const tapToRateCount = devices.filter(d => d.device_type === 'tap_to_rate').length
+    const reachedBasicLimit = deviceType === 'tap_to_rate' ? tapToRateCount >= 1 : devices.length >= 1
+
+    // Si no es PRO y ya alcanzó su cupo incluido (1 enlace de reseñas Google incluido con vCard/Placa)
+    if (!isPro && reachedBasicLimit) {
       e.preventDefault()
       setProModalFeature({
         name: 'Placas NFC & QRs Ilimitados',
-        desc: 'El Plan Básico incluye 1 placa activa. Con OmniTag PRO puedes registrar todas las placas de mostrador, mesas y puntos de contacto que necesites.'
+        desc: 'Tu cuenta incluye 1 enlace activo de Reseñas Google. Con OmniTag PRO puedes registrar todas las placas de mostrador, mesas y puntos de contacto que necesites.'
       })
       setShowProModal(true)
       return
     }
 
-    // Si no es PRO y seleccionó el filtro inteligente
-    if (!isPro && reviewFilter && deviceType === 'tap_to_rate') {
+    // Si no es PRO ni cuenta con hardware activo (vCard o Placa) y seleccionó el filtro inteligente
+    if (!isPro && !hasReviewPlate && reviewFilter && deviceType === 'tap_to_rate') {
       e.preventDefault()
       setProModalFeature({
         name: 'Escudo Anti-Quejas para Google Reviews',
@@ -177,9 +180,9 @@ export default function DevicesManager({
               <Star className="w-4 h-4 fill-emerald-600 text-emerald-600" />
             </div>
             <div>
-              <h4 className="text-xs font-bold text-emerald-900">4 ó 5 Estrellas (Clientes Felices)</h4>
+              <h4 className="text-xs font-bold text-emerald-900">3 a 5 Estrellas (Clientes Satisfechos)</h4>
               <p className="text-[11px] text-gray-600 mt-0.5">
-                Se envía directo a tu ficha de <b>Google Maps</b> para que publique su reseña pública de 5 estrellas.
+                Se envía directo a tu ficha de <b>Google Maps</b> para que publique su reseña pública.
               </p>
             </div>
           </div>
@@ -190,7 +193,7 @@ export default function DevicesManager({
             </div>
             <div>
               <h4 className="text-xs font-bold text-amber-900 flex items-center gap-1.5">
-                <span>1 a 3 Estrellas (Quejas Privadas)</span>
+                <span>1 o 2 Estrellas (Quejas Privadas)</span>
                 {!isPro && !hasReviewPlate && (
                   <span className="text-[9px] bg-purple-100 text-purple-800 font-extrabold px-1.5 py-0.2 rounded">
                     PRO
@@ -465,10 +468,10 @@ export default function DevicesManager({
                     name="review_filter" 
                     checked={reviewFilter}
                     onChange={(e) => {
-                      if (!isPro && e.target.checked) {
+                      if (!isPro && !hasReviewPlate && e.target.checked) {
                         setProModalFeature({
                           name: 'Escudo Anti-Quejas para Google Reviews',
-                          desc: 'El filtro inteligente de reseñas y el buzón privado es una función exclusiva del Plan PRO.'
+                          desc: 'El filtro inteligente de reseñas y el buzón privado es una función incluida en tu vCard NFC, Placa Física o Plan PRO.'
                         })
                         setShowProModal(true)
                       }
@@ -476,8 +479,8 @@ export default function DevicesManager({
                     }}
                     className="w-4 h-4 rounded border-gray-300 text-black focus:ring-black" 
                   />
-                  <span>Activar Escudo Inteligente (Las quejas de 1 a 3 estrellas irán a tu buzón privado)</span>
-                  {!isPro && (
+                  <span>Activar Escudo Inteligente (Las quejas de 1 o 2 estrellas irán a tu buzón privado)</span>
+                  {!isPro && !hasReviewPlate && (
                     <span className="text-[9px] bg-purple-100 text-purple-800 font-extrabold px-1.5 py-0.2 rounded">
                       PRO
                     </span>
@@ -743,7 +746,7 @@ export default function DevicesManager({
                               </div>
                               <p className="text-[11px] text-gray-500 truncate">
                                 {device.review_filter_enabled 
-                                  ? '4-5★ van a Google • 1-3★ a buzón privado' 
+                                  ? '3-5★ van a Google • 1-2★ a buzón privado' 
                                   : '100% de clientes van directo a Google Maps'}
                               </p>
                             </div>

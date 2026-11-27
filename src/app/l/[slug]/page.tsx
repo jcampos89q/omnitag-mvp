@@ -2,7 +2,8 @@ import { createClient } from '@/lib/supabase/server'
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
 import LoyaltyCardClient from './LoyaltyCardClient'
-import { resolveTheme, getGoogleFontUrl, getFontFamilyCss } from '@/lib/themes'
+import { resolveTheme } from '@/lib/themes'
+import { getSelfHostedThemeFontClassName } from '@/lib/themeFonts'
 import { recordPageViewScan } from '@/lib/analytics'
 import PublicPoweredBy from '@/components/PublicPoweredBy'
 
@@ -84,21 +85,14 @@ export default async function PublicLoyaltyPage({
   })
 
   const theme = resolveTheme(program.theme)
-  const fontUrl = getGoogleFontUrl(theme.font_family)
-  const fontFamilyCss = getFontFamilyCss(theme.font_family)
+  const themeFontClass = getSelfHostedThemeFontClassName(theme.font_family)
 
   return (
     <>
-      {/* Pre-conexión DNS y optimización de fuentes Google Fonts */}
-      <link rel="preconnect" href="https://fonts.googleapis.com" />
-      <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-      <link rel="stylesheet" href={fontUrl} />
-
       <div 
-        className="min-h-screen py-8 sm:py-14 px-3 sm:px-6 lg:px-8 flex flex-col items-center justify-center transition-colors duration-300"
+        className={`min-h-screen py-8 sm:py-14 px-3 sm:px-6 lg:px-8 flex flex-col items-center justify-center transition-colors duration-300 ${themeFontClass}`}
         style={{ 
           backgroundColor: theme.bg_color,
-          fontFamily: fontFamilyCss,
           color: theme.text_color
         }}
       >

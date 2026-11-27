@@ -2,6 +2,7 @@
 
 import { createClient } from '@/lib/supabase/server'
 import { revalidatePath } from 'next/cache'
+import { invalidatePublicScanCaches } from '@/lib/publicDataCache'
 
 // Helper para generar tokens legibles y únicos (ej. NFC-7X9K2B)
 function generateSecureToken(prefix = 'NFC', length = 6): string {
@@ -108,6 +109,7 @@ export async function createNfcBatch(formData: FormData) {
       .upsert(devicesToInsert, { onConflict: 'tag_id' })
   }
 
+  invalidatePublicScanCaches()
   revalidatePath('/dashboard/admin')
   return {
     success: true,
@@ -159,6 +161,7 @@ export async function deleteNfcBatch(batchId: string) {
 
   if (error) throw new Error(error.message)
 
+  invalidatePublicScanCaches()
   revalidatePath('/dashboard/admin')
   return { success: true }
 }
@@ -243,6 +246,7 @@ export async function toggleNfcBatchActive(batchId: string) {
     }
   }
 
+  invalidatePublicScanCaches()
   revalidatePath('/dashboard/admin')
   return { success: true, isActive: newIsActive }
 }
@@ -281,6 +285,7 @@ export async function archiveNfcBatch(batchId: string) {
 
   if (error) throw new Error(error.message)
 
+  invalidatePublicScanCaches()
   revalidatePath('/dashboard/admin')
   return { success: true, isArchived: newIsArchived }
 }
@@ -337,6 +342,7 @@ export async function toggleNfcCardStatus(cardId: string, currentStatus: string)
 
   if (error) throw new Error(error.message)
 
+  invalidatePublicScanCaches()
   revalidatePath('/dashboard/admin')
   return { success: true, newStatus }
 }
@@ -391,6 +397,7 @@ export async function unlinkNfcCardUser(cardId: string) {
     })
     .eq('tag_id', card.card_token)
 
+  invalidatePublicScanCaches()
   revalidatePath('/dashboard/admin')
   return { success: true }
 }
@@ -455,6 +462,7 @@ export async function assignNfcCardToUser(cardId: string, userId: string) {
     })
     .eq('id', userId)
 
+  invalidatePublicScanCaches()
   revalidatePath('/dashboard/admin')
   return { success: true }
 }
@@ -512,6 +520,7 @@ export async function claimNfcCardByToken(cardToken: string) {
     })
     .eq('id', user.id)
 
+  invalidatePublicScanCaches()
   revalidatePath('/dashboard')
   revalidatePath('/dashboard/billing')
   revalidatePath('/dashboard/vcard')

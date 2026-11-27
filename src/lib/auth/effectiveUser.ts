@@ -8,6 +8,7 @@ export interface EffectiveUser {
   account_type: string
   industry: string
   avatar_url?: string | null
+  user_metadata?: Record<string, any>
 }
 
 export interface EffectiveUserResult {
@@ -97,6 +98,7 @@ export async function getEffectiveUser(supabase: SupabaseClient): Promise<Effect
       account_type: profile?.account_type || 'professional',
       industry: profile?.industry || 'general',
       avatar_url: profile?.avatar_url,
+      user_metadata: authUser.user_metadata,
     },
     realAdmin: null,
     isImpersonating: false,

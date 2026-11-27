@@ -57,24 +57,13 @@ export function detectDeviceAndOS(userAgent: string): { os: string; deviceType: 
 }
 
 /**
- * Inserta el registro de escaneo directamente de forma robusta
+ * Inserta el registro de escaneo directamente de forma robusta.
+ * Importante: No invocar headers() dentro de callbacks de after() en Server Components (Next.js 16).
  */
 export async function recordScanDirect(options: LogScanOptions): Promise<void> {
   try {
-    let userAgent = options.userAgent || ''
-    let country = options.country || ''
-
-    if (!userAgent || !country) {
-      try {
-        const headerList = await headers()
-        if (!userAgent) userAgent = headerList.get('user-agent') || ''
-        if (!country) country = headerList.get('x-vercel-ip-country') || 'Desconocido'
-      } catch {
-        // Headers no disponibles en este contexto
-      }
-    }
-
-    if (!country) country = 'Desconocido'
+    const userAgent = options.userAgent || ''
+    const country = options.country || 'Desconocido'
 
     const { os, deviceType } = detectDeviceAndOS(userAgent)
     const supabaseAdmin = getAdminClient()
@@ -100,13 +89,46 @@ export async function recordScanDirect(options: LogScanOptions): Promise<void> {
 }
 
 /**
- * Registra una visita / escaneo de forma asíncrona y no bloqueante
- * Usa `after()` de Next.js para que el cliente reciba la página o redirección en 0ms
+ * Registra una visita / escaneo de forma 100% asíncrona y no bloqueante (0ms en tiempo de respuesta).
+ * Captura cabeceras durante el ciclo de renderizado antes de delegar la escritura a `after()`.
  */
 export function recordPageViewScan(options: LogScanOptions): void {
+  if (options.userAgent !== undefined && options.country !== undefined) {
+    try {
+      after(() => recordScanDirect(options))
+    } catch {
+      void recordScanDirect(options)
+    }
+    return
+  }
+
+  // Leer headers() dentro del contexto de request actual (memoizado por Next.js) y luego encolar en after()
+  const headerPromise = headers()
+    .then((h) => ({
+      userAgent: options.userAgent || h.get('user-agent') || '',
+      country: options.country || h.get('x-vercel-ip-country') || 'Desconocido',
+    }))
+    .catch(() => ({
+      userAgent: options.userAgent || '',
+      country: options.country || 'Desconocido',
+    }))
+
   try {
-    after(() => recordScanDirect(options))
+    after(async () => {
+      const resolved = await headerPromise
+      await recordScanDirect({
+        ...options,
+        userAgent: resolved.userAgent,
+        country: resolved.country,
+      })
+    })
   } catch {
-    void recordScanDirect(options)
+    void headerPromise.then((resolved) =>
+      recordScanDirect({
+        ...options,
+        userAgent: resolved.userAgent,
+        country: resolved.country,
+      })
+    )
   }
 }

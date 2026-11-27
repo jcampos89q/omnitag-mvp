@@ -137,11 +137,12 @@ export default function AdminNfcBatches({
   const qrCodeModalRef = useRef<QRCodeStyling | null>(null)
   const previewDivRef = useRef<HTMLDivElement | null>(null)
 
-  // Base URL
-  const [baseUrl, setBaseUrl] = useState('https://omnitag.site')
+  // Base URL canónica (evita redirección 308 de omnitag.site -> www.omnitag.site)
+  const [baseUrl, setBaseUrl] = useState('https://www.omnitag.site')
   useEffect(() => {
     if (typeof window !== 'undefined') {
-      setBaseUrl(window.location.origin)
+      const origin = window.location.origin.replace(/^https?:\/\/omnitag\.site$/i, 'https://www.omnitag.site')
+      setBaseUrl(origin)
     }
   }, [])
 

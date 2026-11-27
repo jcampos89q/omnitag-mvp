@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import { getAdminClient } from '@/lib/supabase/admin'
 import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
+import { invalidatePublicScanCaches } from '@/lib/publicDataCache'
 import { sendPushNotificationToUser } from '@/lib/push'
 
 export async function activatePlateAndRegister(formData: FormData) {
@@ -365,6 +366,7 @@ export async function activatePlateAndRegister(formData: FormData) {
     console.error('Error creando notificación de activación:', notifErr)
   }
 
+  invalidatePublicScanCaches()
   revalidatePath('/dashboard')
   revalidatePath('/dashboard/devices')
   revalidatePath('/dashboard/google-business')

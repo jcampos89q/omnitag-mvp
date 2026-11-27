@@ -33,8 +33,8 @@ export default async function DevicesPage({
   if (!planInfo.canAccessReviewPlate) {
     return (
       <ProFeaturePaywall 
-        featureName="Placa de Reseñas Google NFC"
-        featureDescription="Tu cuenta tiene asignada una Tarjeta Inteligente NFC (vCard). Para configurar una Placa de Reseñas Google, adquiere tu Placa Física o activa la Suscripción PRO Mensual."
+        featureName="Enlace y Escudo de Reseñas Google"
+        featureDescription="Para activar tu enlace inteligente con Escudo Anti-Quejas y botón en tu perfil, adquiere tu Tarjeta Inteligente NFC (vCard), tu Placa Física o activa el Plan PRO Mensual."
         hardwareType={planInfo.hardwareType}
       />
     )
@@ -95,7 +95,7 @@ export default async function DevicesPage({
           wheel={wheel}
           isPro={isPro}
           accountType={accountType}
-          hasReviewPlate={Boolean(hasReviewPlate || (devices && devices.length > 0))}
+          hasReviewPlate={Boolean(hasReviewPlate || planInfo.canAccessReviewPlate || (devices && devices.length > 0))}
           isSubClient={isSubClient}
         />
       </div>

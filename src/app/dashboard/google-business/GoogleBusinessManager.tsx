@@ -697,7 +697,7 @@ export default function GoogleBusinessManager({
                 <div>
                   <h3 className="text-xl font-black text-white">Escudo Anti-Quejas Activo</h3>
                   <p className="text-xs text-slate-300">
-                    Filtra automáticamente calificaciones bajas (1 a 3 estrellas) en privado y envía solo las 5 estrellas a Google Maps.
+                    Filtra automáticamente calificaciones bajas (1 o 2 estrellas) en privado y envía de 3 a 5 estrellas a Google Maps.
                   </p>
                 </div>
               </div>
@@ -753,7 +753,7 @@ export default function GoogleBusinessManager({
                   </div>
 
                   <p className="text-xs text-slate-300 leading-relaxed">
-                    Envía este enlace por WhatsApp al cliente al terminar su servicio o cópialo en tus recibos. Si califica con 4 o 5 estrellas, el sistema lo redirecciona directo a Google Maps; si califica con 1, 2 o 3 estrellas, se abre un buzón confidencial para que el cliente desahogue su queja en privado sin afectar tu perfil público.
+                    Envía este enlace por WhatsApp al cliente al terminar su servicio o cópialo en tus recibos. Si califica de 3 a 5 estrellas, el sistema lo redirecciona directo a Google Maps; si califica con 1 o 2 estrellas, se abre un buzón confidencial para que el cliente desahogue su queja en privado sin afectar tu perfil público.
                   </p>
 
                   <div className="flex flex-wrap gap-2 pt-1">
@@ -804,7 +804,7 @@ export default function GoogleBusinessManager({
                   <span>Quejas Interceptadas por tu Escudo ({feedbacks.length})</span>
                 </h4>
                 <p className="text-xs text-gray-500">
-                  Opiniones de 1 a 3 estrellas que fueron atrapadas en privado para evitar que arruinen tu promedio en Google Maps.
+                  Opiniones de 1 o 2 estrellas que fueron atrapadas en privado para evitar que arruinen tu promedio en Google Maps.
                 </p>
               </div>
               <span className="text-xs font-bold text-gray-400 bg-gray-50 px-3 py-1 rounded-xl">

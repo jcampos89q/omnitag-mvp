@@ -426,8 +426,8 @@ export default function InteractiveHeroShowcase() {
                     <span>Escudo Antirreclamos Inteligente</span>
                   </div>
                   <p className="text-[10px] text-emerald-800/90 leading-relaxed">
-                    <b>5 Estrellas:</b> Se abren en Google Maps en 1 toque.<br />
-                    <b>1 a 3 Estrellas:</b> Se envían a un buzón privado para resolver la queja de inmediato sin dañar tu reputación pública.
+                    <b>3 a 5 Estrellas:</b> Se abren en Google Maps en 1 toque.<br />
+                    <b>1 o 2 Estrellas:</b> Se envían a un buzón privado para resolver la queja de inmediato sin dañar tu reputación pública.
                   </p>
                 </div>
 

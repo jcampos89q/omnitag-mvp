@@ -43,7 +43,8 @@ export default function NfcCardWriterModal({
   const abortControllerRef = useRef<AbortController | null>(null)
 
   useEffect(() => {
-    setUrl(initialUrl || '')
+    const cleanInitial = (initialUrl || '').trim().replace(/^https?:\/\/omnitag\.site(?=\/|$)/i, 'https://www.omnitag.site')
+    setUrl(cleanInitial)
   }, [initialUrl])
 
   useEffect(() => {
@@ -72,7 +73,7 @@ export default function NfcCardWriterModal({
 
   // 1. Grabar Tarjeta NFC vía Web NFC API
   const handleWriteNFC = async () => {
-    const textToWrite = (url || '').trim()
+    const textToWrite = (url || '').trim().replace(/^https?:\/\/omnitag\.site(?=\/|$)/i, 'https://www.omnitag.site')
     if (!textToWrite) {
       setStatus('error')
       setStatusMessage('Por favor introduce o selecciona un enlace o dato válido.')

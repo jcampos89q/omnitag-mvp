@@ -527,7 +527,7 @@ export default function RestaurantGamificationModal({
     }
   }
 
-  // Enviar Feedback Privado (1 a 3 Estrellas)
+  // Enviar Feedback Privado (1 o 2 Estrellas)
   const handleSubmitPrivateFeedback = async () => {
     if (!reviewDevice?.id) {
       setFeedbackSent(true)
@@ -540,7 +540,7 @@ export default function RestaurantGamificationModal({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           device_id: reviewDevice.id,
-          rating: selectedRating || 2,
+          rating: selectedRating || 1,
           message: privateFeedbackText || 'Comentario privado desde menú digital.',
           customer_name: customerName || 'Comensal en Mesa',
           customer_phone: customerPhone || ''
@@ -857,8 +857,8 @@ export default function RestaurantGamificationModal({
                   ))}
                 </div>
 
-                {/* CASO A: 4 O 5 ESTRELLAS -> REDIRECCIÓN A GOOGLE MAPS */}
-                {selectedRating && selectedRating >= 4 && (
+                {/* CASO A: 3 A 5 ESTRELLAS -> REDIRECCIÓN A GOOGLE MAPS */}
+                {selectedRating && selectedRating >= 3 && (
                   <div className="pt-2 space-y-2 animate-in fade-in duration-200">
                     <p className="text-xs font-bold text-green-700">
                       ⭐ ¡Nos alegra mucho! Déjanos una reseña rápida en Google para apoyar a nuestro restaurante:
@@ -878,8 +878,8 @@ export default function RestaurantGamificationModal({
                   </div>
                 )}
 
-                {/* CASO B: 1 A 3 ESTRELLAS -> FEEDBACK PRIVADO A GERENCIA */}
-                {selectedRating && selectedRating <= 3 && !feedbackSent && (
+                {/* CASO B: 1 O 2 ESTRELLAS -> FEEDBACK PRIVADO A GERENCIA */}
+                {selectedRating && selectedRating <= 2 && !feedbackSent && (
                   <div className="pt-2 space-y-2 text-left animate-in fade-in duration-200">
                     <p className="text-xs font-bold text-amber-800">
                       💬 Lamentamos que no haya sido perfecto. Cuéntale directamente al Gerente para solucionarlo en tu mesa:

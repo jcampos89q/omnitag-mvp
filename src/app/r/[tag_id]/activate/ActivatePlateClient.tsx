@@ -604,8 +604,8 @@ export default function ActivatePlateClient({
               </span>
               <p className="text-[11px] text-gray-400 mt-0.5 leading-relaxed">
                 {isEn 
-                  ? 'Ratings of 4 and 5 stars go straight to Google Maps. Ratings of 1 to 3 stars go to your private inbox so you can resolve issues immediately.'
-                  : 'Las calificaciones de 4 y 5 estrellas van a Google Maps. Las de 1 a 3 estrellas van a tu buzón privado para resolver el problema antes de que dañe tu reputación.'}
+                  ? 'Ratings of 3 to 5 stars go straight to Google Maps. Ratings of 1 or 2 stars go to your private inbox so you can resolve issues immediately.'
+                  : 'Las calificaciones de 3 a 5 estrellas van a Google Maps. Las de 1 o 2 estrellas van a tu buzón privado para resolver el problema antes de que dañe tu reputación.'}
               </p>
             </div>
           </label>

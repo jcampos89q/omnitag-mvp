@@ -206,7 +206,7 @@ export default function PrivacyPolicyPage() {
                 <h3>6. Reseñas y Buzón Privado de Feedback</h3>
               </div>
               <p className="text-xs text-gray-600 leading-relaxed">
-                Las calificaciones de 4-5 estrellas son redirigidas a la ficha pública de Google Maps del negocio. En calificaciones menores, el cliente puede dejar un comentario de forma privada para que el comercio resuelva el problema internamente.
+                Las calificaciones de 3-5 estrellas son redirigidas a la ficha pública de Google Maps del negocio. En calificaciones menores (1-2 estrellas), el cliente puede dejar un comentario de forma privada para que el comercio resuelva el problema internamente.
               </p>
             </div>
           </div>

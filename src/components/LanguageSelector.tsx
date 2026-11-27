@@ -1,6 +1,6 @@
 'use client'
 
-import { useLocale } from '@/lib/i18n/context'
+import { useLocale } from '@/lib/i18n/locale-context'
 import { Globe } from 'lucide-react'
 
 interface LanguageSelectorProps {

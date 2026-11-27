@@ -1,9 +1,40 @@
 import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
+import type { Metadata } from 'next'
+import { cookies } from 'next/headers'
 import { CreditCard, Sparkles, CheckCircle, ArrowRight, ShieldAlert, LogIn, UserPlus } from 'lucide-react'
 import { revalidatePath } from 'next/cache'
 import { recordPageViewScan } from '@/lib/analytics'
+import {
+  getCachedNfcCardResolution,
+  getCachedVCardBundle,
+  hasSupabaseAuthCookie,
+  invalidatePublicScanCaches,
+} from '@/lib/publicDataCache'
+import PublicVCardView from '@/components/public/PublicVCardView'
+import { buildVCardMetadata } from '@/app/v/[slug]/page'
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ token: string }>
+}): Promise<Metadata> {
+  const { token } = await params
+  const cleanToken = decodeURIComponent(token || '').trim()
+  const { card, activeVCardSlug } = await getCachedNfcCardResolution(cleanToken)
+
+  if (card?.status === 'active' && activeVCardSlug) {
+    const bundle = await getCachedVCardBundle(activeVCardSlug)
+    if (bundle) {
+      return buildVCardMetadata(bundle.vcard, activeVCardSlug)
+    }
+  }
+
+  return {
+    title: 'Tarjeta Inteligente NFC | OmniTag',
+  }
+}
 
 export default async function NfcClaimOrRedirectPage({
   params,
@@ -12,14 +43,9 @@ export default async function NfcClaimOrRedirectPage({
 }) {
   const { token } = await params
   const cleanToken = decodeURIComponent(token || '').trim()
-  const supabase = await createClient()
 
-  // 1. Buscar la tarjeta en la base de datos
-  const { data: card } = await supabase
-    .from('nfc_cards')
-    .select('*, nfc_batches(batch_name)')
-    .eq('card_token', cleanToken)
-    .maybeSingle()
+  // 1. Buscar la tarjeta y su vCard vinculada en caché de alta velocidad
+  const { card, activeVCardSlug, activeVCardId } = await getCachedNfcCardResolution(cleanToken)
 
   // Si la tarjeta no existe o está deshabilitada por extravío o pérdida
   if (!card || card.status === 'disabled') {
@@ -31,7 +57,11 @@ export default async function NfcClaimOrRedirectPage({
           </div>
           <h1 className="text-xl font-extrabold text-gray-900">Tarjeta No Reconocida</h1>
           <p className="text-sm text-gray-500 leading-relaxed">
-            El código <span className="font-mono font-bold text-gray-800 bg-gray-100 px-2 py-0.5 rounded">{cleanToken}</span> no está registrado en el sistema o fue deshabilitado.
+            El código{' '}
+            <span className="font-mono font-bold text-gray-800 bg-gray-100 px-2 py-0.5 rounded">
+              {cleanToken}
+            </span>{' '}
+            no está registrado en el sistema o fue deshabilitado.
           </p>
           <Link
             href="/"
@@ -44,38 +74,40 @@ export default async function NfcClaimOrRedirectPage({
     )
   }
 
-  // 2. Si la tarjeta YA ESTÁ ACTIVA -> Redirigir a la vCard del dueño
+  // 2. Si la tarjeta YA ESTÁ ACTIVA -> Renderizar la vCard DIRECTAMENTE sin salto HTTP 307 extra
   if (card.status === 'active' && card.claimed_by_user_id) {
-    // Buscar la vCard activa del usuario
-    const { data: vcard } = await supabase
-      .from('vcards')
-      .select('slug, id')
-      .eq('user_id', card.claimed_by_user_id)
-      .eq('is_active', true)
-      .maybeSingle()
-
-    // Registrar métrica de escaneo NFC en segundo plano sin retrasar la redirección
     recordPageViewScan({
       targetUserId: card.claimed_by_user_id,
-      vcardId: vcard?.id || undefined,
-      sourceType: 'nfc_device'
+      vcardId: activeVCardId || undefined,
+      sourceType: 'nfc_device',
     })
 
-    if (vcard?.slug) {
-      redirect(`/v/${vcard.slug}`)
+    if (activeVCardSlug) {
+      const bundle = await getCachedVCardBundle(activeVCardSlug)
+      if (bundle) {
+        return <PublicVCardView bundle={bundle} canonicalPath={`/v/${activeVCardSlug}`} />
+      }
+      redirect(`/v/${activeVCardSlug}`)
     } else {
       redirect(`/dashboard/vcard`)
     }
   }
 
-  // 3. Si la tarjeta está "unclaimed" -> Pantalla de Activación
-  const { data: { user } } = await supabase.auth.getUser()
+  // 3. Si la tarjeta está "unclaimed" -> Pantalla de Activación (solo consulta Auth si hay cookie)
+  const cookieStore = await cookies()
+  let user: any = null
+  if (hasSupabaseAuthCookie(cookieStore.getAll())) {
+    const supabase = await createClient()
+    const { data } = await supabase.auth.getUser()
+    user = data?.user || null
+  }
 
-  // Server Action para vincular al usuario actualmente autenticado
   async function claimForCurrentUser() {
     'use server'
     const s = await createClient()
-    const { data: { user: currentUser } } = await s.auth.getUser()
+    const {
+      data: { user: currentUser },
+    } = await s.auth.getUser()
     if (!currentUser) redirect(`/login?next=/t/${cleanToken}`)
 
     const planDays = card.plan_duration_days || 365
@@ -84,27 +116,27 @@ export default async function NfcClaimOrRedirectPage({
     const isPlate = (card.nfc_batches as any)?.batch_type === 'review_plate'
     const newHw = isPlate ? 'review_plate' : 'vcard'
 
-    // 1. Asignar tarjeta al usuario
     await s
       .from('nfc_cards')
       .update({
         status: 'active',
         claimed_by_user_id: currentUser.id,
-        claimed_at: new Date().toISOString()
+        claimed_at: new Date().toISOString(),
       })
       .eq('id', card.id)
 
-    // Consultar usuario actual para combinar hardware si ya tenía otro
     const { data: userRow } = await s
       .from('users')
       .select('hardware_type, hardware_expires_at, trial_expires_at, account_type')
       .eq('id', currentUser.id)
       .maybeSingle()
 
-    const combinedHwType = (userRow?.hardware_type && userRow.hardware_type !== newHw) ? 'both' : newHw
-    const finalAccountType = isPlate ? 'review_plate' : (userRow?.account_type || 'professional')
+    const combinedHwType =
+      userRow?.hardware_type && userRow.hardware_type !== newHw ? 'both' : newHw
+    const finalAccountType = isPlate
+      ? 'review_plate'
+      : userRow?.account_type || 'professional'
 
-    // 2. 1 año de hardware + 30 días de prueba PRO con todas las funciones
     await s
       .from('users')
       .update({
@@ -112,20 +144,18 @@ export default async function NfcClaimOrRedirectPage({
         hardware_type: combinedHwType,
         trial_expires_at: userRow?.trial_expires_at || trialExpiresAt,
         subscription_expires_at: trialExpiresAt,
-        account_type: finalAccountType
+        account_type: finalAccountType,
       })
       .eq('id', currentUser.id)
 
+    invalidatePublicScanCaches()
     revalidatePath('/', 'layout')
     redirect('/dashboard/vcard?nfc_activated=true')
   }
 
   return (
     <div className="min-h-screen bg-linear-to-b from-gray-950 via-gray-900 to-black text-white flex flex-col items-center justify-center p-4">
-      {/* Contenedor Principal */}
       <div className="max-w-md w-full bg-gray-900/90 backdrop-blur-xl border border-white/10 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6 animate-in fade-in zoom-in-95">
-        
-        {/* Badge superior */}
         <div className="text-center space-y-2">
           <div className="inline-flex items-center gap-1.5 bg-linear-to-r from-amber-400 to-orange-500 text-black px-3.5 py-1 rounded-full text-xs font-black uppercase tracking-wider shadow-md">
             <Sparkles className="w-3.5 h-3.5 fill-black" />
@@ -136,11 +166,12 @@ export default async function NfcClaimOrRedirectPage({
             ¡Bienvenido a tu Perfil Digital PRO!
           </h1>
           <p className="text-xs text-gray-400 max-w-xs mx-auto leading-relaxed">
-            Esta clave digital incluye <span className="text-amber-400 font-bold">1 Año Completo de Membresía PRO</span> con tu vCard y CRM de prospectos.
+            Esta clave digital incluye{' '}
+            <span className="text-amber-400 font-bold">1 Año Completo de Membresía PRO</span> con
+            tu vCard y CRM de prospectos.
           </p>
         </div>
 
-        {/* Tarjeta Visual de Representación */}
         <div className="relative overflow-hidden rounded-2xl bg-linear-to-tr from-gray-800 via-gray-900 to-black p-5 border border-white/15 shadow-inner">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -156,7 +187,9 @@ export default async function NfcClaimOrRedirectPage({
 
           <div className="mt-8 flex items-end justify-between">
             <div>
-              <div className="text-[10px] text-gray-400 uppercase tracking-wider font-bold">Beneficio</div>
+              <div className="text-[10px] text-gray-400 uppercase tracking-wider font-bold">
+                Beneficio
+              </div>
               <div className="text-sm font-black text-amber-400 flex items-center gap-1">
                 <span>365 Días PRO</span>
                 <CheckCircle className="w-3.5 h-3.5" />
@@ -168,7 +201,6 @@ export default async function NfcClaimOrRedirectPage({
           </div>
         </div>
 
-        {/* Opciones según si ya está autenticado o no */}
         {user ? (
           <div className="space-y-4 pt-2">
             <div className="bg-white/5 border border-white/10 rounded-2xl p-4 text-xs">
@@ -217,10 +249,10 @@ export default async function NfcClaimOrRedirectPage({
 
         <div className="text-center pt-2">
           <p className="text-[11px] text-gray-400">
-            Tarjeta programada y protegida contra reescritura. Redirección en la nube activa las 24 horas.
+            Tarjeta programada y protegida contra reescritura. Redirección en la nube activa las 24
+            horas.
           </p>
         </div>
-
       </div>
     </div>
   )

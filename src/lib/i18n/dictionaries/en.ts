@@ -104,8 +104,8 @@ export const en: typeof es = {
       title: 'Smart Review: Intelligent Google Maps Review Filter',
       desc: 'Channel 5-star reviews from satisfied customers directly to your public Google Maps listing, while private feedback routes complaints to management to resolve internally.',
       bullets: [
-        'Automatic redirect of 4-5 star ratings directly to Google Maps',
-        'Confidential inbox for 1-3 star feedback and complaints',
+        'Automatic redirect of 3-5 star ratings directly to Google Maps',
+        'Confidential inbox for 1-2 star feedback and complaints',
         'Active local reputation shield preventing negative public reviews',
       ],
     },
@@ -215,7 +215,7 @@ export const en: typeof es = {
       {
         badge: 'Google Reviews',
         q: 'How does the Google Maps Review Shield protect my business?',
-        a: 'When a customer scans the QR code or opens the Smart Review link: if they rate 4 or 5 stars, they are automatically forwarded to your official Google Maps profile to post their review publicly. If they rate 1 to 3 stars, a confidential feedback form opens so management can resolve issues privately before they harm your public rating.',
+        a: 'When a customer scans the QR code or opens the Smart Review link: if they rate 3 to 5 stars, they are automatically forwarded to your official Google Maps profile to post their review publicly. If they rate 1 or 2 stars, a confidential feedback form opens so management can resolve issues privately before they harm your public rating.',
       },
       {
         badge: 'Instant Activation',

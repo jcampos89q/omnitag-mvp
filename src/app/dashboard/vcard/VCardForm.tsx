@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 import { 
   User, 
   Building2, 
@@ -638,21 +639,32 @@ export default function VCardForm({ vcard, isPro, accountType }: VCardFormProps)
           )}
 
           {/* Switch Reseñas Google */}
-          <label className="p-3.5 bg-white/10 rounded-xl border border-white/10 flex items-center justify-between cursor-pointer hover:bg-white/15 transition">
-            <div className="flex items-center gap-2.5">
-              <span className="text-base">⭐</span>
-              <div>
-                <p className="font-bold text-xs">Reseñas Google & NFC</p>
-                <p className="text-[10px] text-gray-400">Multiplicador 5 estrellas</p>
+          <div className="p-3.5 bg-white/10 rounded-xl border border-white/10 space-y-2 hover:bg-white/15 transition">
+            <label className="flex items-center justify-between cursor-pointer">
+              <div className="flex items-center gap-2.5">
+                <span className="text-base">⭐</span>
+                <div>
+                  <p className="font-bold text-xs">Botón de Reseñas Google (Con Escudo)</p>
+                  <p className="text-[10px] text-gray-400">3-5★ a Google • 1-2★ a buzón privado</p>
+                </div>
               </div>
+              <input
+                type="checkbox"
+                name="show_reviews"
+                defaultChecked={businessInfo?.show_reviews !== false}
+                className="w-4 h-4 rounded text-amber-400 focus:ring-amber-400"
+              />
+            </label>
+            <div className="pt-1.5 border-t border-white/10 flex items-center justify-between text-[11px]">
+              <span className="text-gray-400">¿Aún no vinculas tu negocio?</span>
+              <Link
+                href="/dashboard/devices"
+                className="font-extrabold text-amber-400 hover:text-amber-300 underline"
+              >
+                Vincular Google Maps →
+              </Link>
             </div>
-            <input
-              type="checkbox"
-              name="show_reviews"
-              defaultChecked={businessInfo?.show_reviews !== false}
-              className="w-4 h-4 rounded text-amber-400 focus:ring-amber-400"
-            />
-          </label>
+          </div>
         </div>
       </div>
 
