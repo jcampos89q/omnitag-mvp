@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { getPartnerBrandById } from "@/lib/whitelabel";
 import { LocaleProvider } from "@/lib/i18n/locale-context";
 import { Locale, DEFAULT_LOCALE } from "@/lib/i18n/config";
+import PwaServiceWorkerRegister from "@/components/PwaServiceWorkerRegister";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -20,7 +21,8 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   maximumScale: 5,
-  themeColor: "#000000",
+  viewportFit: "cover",
+  themeColor: "#ffffff",
 };
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -72,13 +74,25 @@ export async function generateMetadata(): Promise<Metadata> {
       locale: isEn ? "en_US" : "es_ES",
       type: "website",
     },
+    appleWebApp: {
+      capable: true,
+      statusBarStyle: "default",
+      title: brandTitle,
+    },
+    formatDetection: {
+      telephone: false,
+    },
     icons: {
       icon: [
+        { url: "/icon-192x192.png", sizes: "192x192", type: "image/png" },
+        { url: "/icon-512x512.png", sizes: "512x512", type: "image/png" },
         { url: "/icon.png", type: "image/png" },
-        { url: "/favicon.png", type: "image/png" },
         { url: "/favicon.ico" },
       ],
-      apple: [{ url: "/apple-icon.png", type: "image/png" }],
+      apple: [
+        { url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
+        { url: "/apple-icon.png", type: "image/png" },
+      ],
     },
   };
 }
@@ -96,7 +110,8 @@ export default async function RootLayout({
       lang={locale}
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-white text-gray-900 selection:bg-black selection:text-white">
+      <body className="min-h-dvh flex flex-col bg-white text-gray-900 selection:bg-black selection:text-white overflow-x-hidden">
+        <PwaServiceWorkerRegister />
         <LocaleProvider initialLocale={locale}>
           {children}
         </LocaleProvider>

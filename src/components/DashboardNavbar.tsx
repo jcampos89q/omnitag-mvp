@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import Image from 'next/image'
 import { usePathname, useRouter } from 'next/navigation'
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { 
   Home, 
   UserCircle, 
@@ -32,11 +32,13 @@ import {
   ArrowLeft,
   X,
   Crown,
-  ChevronRight
+  ChevronRight,
+  Download
 } from 'lucide-react'
 import { logout } from '@/app/auth/actions'
 import NotificationBell from './NotificationBell'
 import LanguageSelector from './LanguageSelector'
+import { triggerPwaInstallModal } from './PwaInstallPrompt'
 import { useTranslation } from '@/lib/i18n/context'
 import { UserPlanInfo } from '@/lib/plans'
 import { getIndustryConfig, normalizeIndustry } from '@/lib/industries'
@@ -494,14 +496,123 @@ export default function DashboardNavbar({
     }
   }
 
+  // Detectar si ya corre como PWA standalone para mostrar u ocultar el botón de instalación en el menú
+  const [isRunningStandalone, setIsRunningStandalone] = useState(false)
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const check = () =>
+      window.matchMedia('(display-mode: standalone)').matches ||
+      (window.navigator as any).standalone === true
+    setIsRunningStandalone(check())
+    const onInstalled = () => setIsRunningStandalone(true)
+    window.addEventListener('appinstalled', onInstalled)
+    window.addEventListener('omnitag-pwa-installed', onInstalled)
+    return () => {
+      window.removeEventListener('appinstalled', onInstalled)
+      window.removeEventListener('omnitag-pwa-installed', onInstalled)
+    }
+  }, [])
+
+  // Mapeo de iconos para la barra inferior móvil nativa (Bottom Tab Bar)
+  const resolveBottomIcon = (iconKey: string) => {
+    switch (iconKey) {
+      case 'home': return Home
+      case 'menu': return UtensilsCrossed
+      case 'star': return Star
+      case 'scissors': return Scissors
+      case 'stethoscope': return Stethoscope
+      case 'vcard': return UserCircle
+      case 'leads': return Users
+      case 'gift': return Gift
+      case 'loyalty': return Sparkles
+      case 'ruleta': return Disc
+      case 'analytics': return BarChart3
+      case 'shop': return ShoppingBag
+      default: return Home
+    }
+  }
+
+  const mobileBottomTabs: { name: string; href: string; icon: any }[] = isAdmin
+    ? [
+        { name: isEn ? 'Agencies' : 'Agencias', href: '/dashboard/reseller?view=master', icon: Crown },
+        { name: isEn ? 'Users' : 'Usuarios', href: '/dashboard/admin', icon: BarChart3 },
+        { name: isEn ? 'NFC' : 'Lotes NFC', href: '/dashboard/admin?tab=nfc-batches', icon: CreditCard },
+        { name: isEn ? 'Settings' : 'Ajustes', href: '/dashboard/settings', icon: UserCircle },
+      ]
+    : isReseller
+    ? [
+        { name: isEn ? 'Clients' : 'Clientes', href: '/dashboard/reseller?view=agency&tab=clients', icon: Users },
+        { name: isEn ? 'Brand' : 'Marca', href: '/dashboard/reseller?view=agency&tab=brand', icon: Sparkles },
+        { name: isEn ? 'License' : 'Licencia', href: '/dashboard/billing', icon: CreditCard },
+        { name: isEn ? 'Settings' : 'Ajustes', href: '/dashboard/settings', icon: UserCircle },
+      ]
+    : canAccessProSuite
+    ? industryConfig.bottomBar.slice(0, 4).map((b) => ({
+        name:
+          isEn
+            ? b.href === '/dashboard'
+              ? 'Home'
+              : b.href === '/dashboard/vcard'
+              ? 'vCard'
+              : b.href === '/dashboard/devices'
+              ? 'Reviews'
+              : b.href === '/dashboard/leads'
+              ? 'Contacts'
+              : b.href === '/dashboard/menus'
+              ? normalizedIndustry === 'retail' ? 'Catalog' : 'Menu'
+              : b.href === '/dashboard/appointments'
+              ? 'Bookings'
+              : b.href === '/dashboard/loyalty'
+              ? 'Loyalty'
+              : b.href === '/dashboard/patients'
+              ? 'Patients'
+              : b.name
+            : b.name,
+        href: b.href,
+        icon: resolveBottomIcon(b.icon),
+      }))
+    : hasNfc
+    ? [
+        { name: isEn ? 'Home' : 'Inicio', href: '/dashboard', icon: Home },
+        { name: 'Mi vCard', href: '/dashboard/vcard', icon: UserCircle },
+        { name: isEn ? 'Reviews' : 'Reseñas', href: '/dashboard/devices', icon: Star },
+        { name: isEn ? 'Contacts' : 'Contactos', href: '/dashboard/leads', icon: Users },
+      ]
+    : hasPlate
+    ? [
+        { name: isEn ? 'Home' : 'Inicio', href: '/dashboard', icon: Home },
+        { name: isEn ? 'Reviews' : 'Reseñas', href: '/dashboard/devices', icon: Star },
+        { name: isEn ? 'Feedback' : 'Quejas', href: '/dashboard/feedback', icon: MessageSquareWarning },
+        { name: isEn ? 'Metrics' : 'Métricas', href: '/dashboard/analytics', icon: BarChart3 },
+      ]
+    : [
+        { name: isEn ? 'Home' : 'Inicio', href: '/dashboard', icon: Home },
+        { name: isEn ? 'Metrics' : 'Métricas', href: '/dashboard/analytics', icon: BarChart3 },
+        { name: isEn ? 'Plan' : 'Plan', href: '/dashboard/billing', icon: CreditCard },
+        { name: isEn ? 'Settings' : 'Ajustes', href: '/dashboard/settings', icon: UserCircle },
+      ]
+
   return (
     <>
-      {/* 1. BARRA SUPERIOR LIMPIA SIN PANEL LATERAL (ESTILO APP VISUAL) */}
-      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-gray-200/80 shadow-2xs">
-        <div className="max-w-6xl mx-auto px-3.5 sm:px-6 h-15 sm:h-16 flex items-center justify-between gap-3">
-          {/* Izquierda: Logo + Botón Volver al Menú si está dentro de una herramienta */}
-          <div className="flex items-center gap-2.5 sm:gap-4 min-w-0">
-            <Link href={homeUrl} className="flex items-center gap-2 shrink-0 group">
+      {/* 1. BARRA SUPERIOR MOBILE-FIRST CON SOPORTE SAFE-AREA (NOTCH / DYNAMIC ISLAND) */}
+      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-gray-200/80 shadow-2xs pt-safe">
+        <div className="max-w-6xl mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2">
+          {/* Izquierda: En móvil dentro de subpágina prioriza navegación limpia; en inicio muestra marca */}
+          <div className="flex items-center gap-2 sm:gap-3.5 min-w-0 flex-1">
+            {!isMainGridHome && (
+              <Link
+                href={homeUrl}
+                className="sm:hidden inline-flex items-center justify-center w-9 h-9 rounded-xl bg-gray-100 active:bg-gray-200 text-gray-900 transition shrink-0"
+                aria-label={isEn ? 'Back to Menu' : 'Volver al Menú'}
+              >
+                <ArrowLeft className="w-4 h-4" />
+              </Link>
+            )}
+
+            <Link
+              href={homeUrl}
+              className={`flex items-center gap-2 min-w-0 group ${!isMainGridHome ? 'hidden sm:flex shrink-0' : 'flex'}`}
+            >
               {brandLogo.startsWith('/') ? (
                 <Image
                   src={brandLogo}
@@ -518,7 +629,7 @@ export default function DashboardNavbar({
                   className="w-7 h-7 sm:w-8 sm:h-8 shrink-0 object-contain rounded"
                 />
               )}
-              <span className="text-base sm:text-xl font-black tracking-tight text-gray-950 truncate max-w-[130px] sm:max-w-none">
+              <span className="text-base sm:text-xl font-black tracking-tight text-gray-950 truncate max-w-[150px] sm:max-w-none">
                 {brandName}
               </span>
             </Link>
@@ -528,11 +639,16 @@ export default function DashboardNavbar({
                 <span className="text-gray-300 hidden sm:inline">/</span>
                 <Link
                   href={homeUrl}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-900 font-bold text-xs transition shrink-0"
+                  className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-900 font-bold text-xs transition shrink-0"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
                   <span>{isEn ? 'Back to Menu' : 'Volver al Menú'}</span>
                 </Link>
+                {activeItem && (
+                  <span className="sm:hidden font-extrabold text-sm text-gray-950 truncate">
+                    {activeItem.name}
+                  </span>
+                )}
               </>
             )}
 
@@ -543,14 +659,26 @@ export default function DashboardNavbar({
             )}
           </div>
 
-          {/* Derecha: Selector de Idioma + Botón Cuadrícula de Herramientas + Notificaciones + Salir */}
+          {/* Derecha: Acciones compactas en móvil y completas en escritorio */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <LanguageSelector variant="pill" className="hidden sm:inline-flex" />
+
+            {!isRunningStandalone && (
+              <button
+                type="button"
+                onClick={triggerPwaInstallModal}
+                className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-900 font-bold text-xs transition cursor-pointer"
+                title={isEn ? 'Install Mobile App' : 'Instalar App en tu Teléfono'}
+              >
+                <Download className="w-3.5 h-3.5 text-purple-600" />
+                <span className="hidden lg:inline">{isEn ? 'Install App' : 'Instalar App'}</span>
+              </button>
+            )}
 
             <button
               type="button"
               onClick={() => setIsGridLauncherOpen(true)}
-              className="inline-flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs sm:text-sm transition shadow-xs cursor-pointer"
+              className="hidden md:inline-flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs sm:text-sm transition shadow-xs cursor-pointer"
             >
               <LayoutGrid className="w-4 h-4" />
               <span>{dict.dashboardNav.toolsMenu}</span>
@@ -581,29 +709,88 @@ export default function DashboardNavbar({
         </div>
       </header>
 
-      {/* 2. MODAL VISUAL EN CUADRÍCULA DE APLICACIONES (APP LAUNCHER ESTILO CANVA / IPAD) */}
+      {/* 2. BARRA DE NAVEGACIÓN INFERIOR NATIVA PARA MÓVILES (ESTILO APP IOS / ANDROID) */}
+      <nav
+        aria-label={isEn ? 'Mobile navigation' : 'Navegación móvil'}
+        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-xl border-t border-gray-200/90 pb-safe shadow-[0_-4px_20px_rgba(15,23,42,0.06)]"
+      >
+        <div className="grid grid-cols-5 items-center px-1.5 h-15">
+          {mobileBottomTabs.map((tab) => {
+            const Icon = tab.icon
+            const active = isActive(tab.href) && !isGridLauncherOpen
+            return (
+              <Link
+                key={tab.href}
+                href={tab.href}
+                onClick={() => setIsGridLauncherOpen(false)}
+                className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl transition-colors ${
+                  active ? 'text-purple-700' : 'text-gray-500 active:text-gray-900'
+                }`}
+              >
+                <span
+                  className={`flex items-center justify-center w-10 h-7 rounded-full transition-all ${
+                    active ? 'bg-purple-100 text-purple-700 scale-105' : ''
+                  }`}
+                >
+                  <Icon className="w-5 h-5" strokeWidth={active ? 2.4 : 2} />
+                </span>
+                <span className={`text-[10px] leading-tight truncate max-w-[64px] ${active ? 'font-extrabold' : 'font-semibold'}`}>
+                  {tab.name}
+                </span>
+              </Link>
+            )
+          })}
+
+          {/* 5to Tab: Botón "Más / Menú" que despliega el Bottom-Sheet con todas las herramientas */}
+          <button
+            type="button"
+            onClick={() => setIsGridLauncherOpen((prev) => !prev)}
+            className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl transition-colors cursor-pointer ${
+              isGridLauncherOpen ? 'text-purple-700' : 'text-gray-500 active:text-gray-900'
+            }`}
+          >
+            <span
+              className={`flex items-center justify-center w-10 h-7 rounded-full transition-all ${
+                isGridLauncherOpen ? 'bg-purple-600 text-white scale-105' : ''
+              }`}
+            >
+              <LayoutGrid className="w-5 h-5" strokeWidth={isGridLauncherOpen ? 2.4 : 2} />
+            </span>
+            <span className={`text-[10px] leading-tight ${isGridLauncherOpen ? 'font-extrabold' : 'font-semibold'}`}>
+              {isEn ? 'Menu' : 'Menú'}
+            </span>
+          </button>
+        </div>
+      </nav>
+
+      {/* 3. BOTTOM-SHEET EN MÓVIL / MODAL EN ESCRITORIO (APP LAUNCHER) */}
       {isGridLauncherOpen && (
-        <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center p-3 sm:p-6 overflow-y-auto">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-6">
           {/* Fondo desenfocado */}
           <div
-            className="fixed inset-0 bg-gray-950/60 backdrop-blur-sm transition-opacity"
+            className="fixed inset-0 bg-gray-950/60 backdrop-blur-xs transition-opacity"
             onClick={() => setIsGridLauncherOpen(false)}
           />
 
-          {/* Contenedor de la Cuadrícula */}
-          <div className="relative z-10 w-full max-w-4xl bg-white rounded-3xl shadow-2xl border border-gray-200 overflow-hidden my-auto animate-in zoom-in-95 duration-150">
+          {/* Contenedor: Bottom-Sheet en móvil, Modal centrado en escritorio */}
+          <div className="relative z-10 w-full max-w-4xl bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl border border-gray-200 overflow-hidden max-h-[86dvh] flex flex-col animate-in slide-in-from-bottom-4 sm:zoom-in-95 duration-200">
+            {/* Indicador táctil superior en móvil */}
+            <div className="pt-2.5 pb-1 sm:hidden bg-gray-50/70 flex justify-center">
+              <div className="w-10 h-1.5 rounded-full bg-gray-300" />
+            </div>
+
             {/* Cabecera del Launcher */}
-            <div className="px-5 sm:px-8 py-4 sm:py-5 border-b border-gray-100 flex items-center justify-between bg-gray-50/70">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-purple-600 text-white flex items-center justify-center shadow-xs">
+            <div className="px-4 sm:px-8 py-3.5 sm:py-5 border-b border-gray-100 flex items-center justify-between bg-gray-50/70 shrink-0">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-purple-600 text-white flex items-center justify-center shadow-xs shrink-0">
                   <LayoutGrid className="w-5 h-5" />
                 </div>
-                <div>
-                  <h2 className="text-base sm:text-lg font-black text-gray-950">
+                <div className="min-w-0">
+                  <h2 className="text-sm sm:text-lg font-black text-gray-950 truncate">
                     {isAdmin ? (isEn ? 'Master Administration Menu' : 'Menú Master de Administración') : (isEn ? `Tools Menu • ${brandName}` : `Menú de Herramientas • ${brandName}`)}
                   </h2>
-                  <p className="text-xs text-gray-500">
-                    {isEn ? 'Select any tool to open it in full screen' : 'Selecciona cualquier herramienta para abrirla limpia en pantalla completa'}
+                  <p className="text-[11px] sm:text-xs text-gray-500 truncate">
+                    {isEn ? 'Tap any tool to open it immediately' : 'Toca cualquier herramienta para abrirla al instante'}
                   </p>
                 </div>
               </div>
@@ -611,15 +798,15 @@ export default function DashboardNavbar({
               <button
                 type="button"
                 onClick={() => setIsGridLauncherOpen(false)}
-                className="p-2 rounded-xl bg-white border border-gray-200 text-gray-500 hover:text-gray-900 hover:bg-gray-100 transition cursor-pointer"
+                className="p-2 rounded-xl bg-white border border-gray-200 text-gray-500 hover:text-gray-900 hover:bg-gray-100 transition cursor-pointer shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             {/* Cuadrícula Responsiva de Iconos y Nombres */}
-            <div className="p-5 sm:p-8 max-h-[75vh] overflow-y-auto">
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 sm:gap-4">
+            <div className="p-4 sm:p-8 overflow-y-auto flex-1 overscroll-contain">
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 sm:gap-4">
                 {navItems.map((item) => {
                   const Icon = item.icon
                   const active = isActive(item.href)
@@ -628,21 +815,21 @@ export default function DashboardNavbar({
                       key={item.href}
                       href={item.href}
                       onClick={() => handleNavItemClick(item)}
-                      className={`group relative rounded-2xl p-4 border bg-gradient-to-b transition-all duration-200 flex flex-col justify-between text-left hover:-translate-y-0.5 hover:shadow-md ${
+                      className={`group relative rounded-2xl p-3.5 sm:p-4 border bg-gradient-to-b transition-all duration-150 flex flex-col justify-between text-left active:scale-[0.98] sm:hover:-translate-y-0.5 sm:hover:shadow-md ${
                         active
                           ? 'ring-2 ring-purple-600 border-purple-600 from-purple-50/90 to-white shadow-sm'
                           : item.colorClass || 'from-gray-50/60 to-white border-gray-200/90 hover:border-gray-300'
                       }`}
                     >
-                      <div className="space-y-3">
-                        <div className="flex items-start justify-between gap-2">
-                          <div className={`w-11 h-11 rounded-2xl flex items-center justify-center shadow-xs transition-transform group-hover:scale-105 ${
+                      <div className="space-y-2.5">
+                        <div className="flex items-start justify-between gap-1.5">
+                          <div className={`w-10 h-10 sm:w-11 sm:h-11 rounded-2xl flex items-center justify-center shadow-xs transition-transform group-hover:scale-105 ${
                             item.iconBgClass || 'bg-gray-900 text-white'
                           }`}>
                             <Icon className="w-5 h-5" />
                           </div>
                           {item.badge && (
-                            <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-white/90 border border-gray-200 text-gray-800">
+                            <span className="text-[9px] sm:text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-white/90 border border-gray-200 text-gray-800">
                               {item.badge}
                             </span>
                           )}
@@ -653,15 +840,15 @@ export default function DashboardNavbar({
                             {item.name}
                           </h3>
                           {item.description && (
-                            <p className="text-[11px] text-gray-500 mt-1 line-clamp-2 leading-relaxed">
+                            <p className="text-[11px] text-gray-500 mt-0.5 line-clamp-2 leading-relaxed">
                               {item.description}
                             </p>
                           )}
                         </div>
                       </div>
 
-                      <div className="pt-3 mt-2 flex items-center justify-between text-[11px] font-bold text-gray-500 group-hover:text-purple-700">
-                        <span>{active ? (isEn ? 'Currently Open' : 'Abierto ahora') : (isEn ? 'Open' : 'Abrir')}</span>
+                      <div className="pt-2.5 mt-2 flex items-center justify-between text-[11px] font-bold text-gray-500 group-hover:text-purple-700">
+                        <span>{active ? (isEn ? 'Active' : 'Activo') : (isEn ? 'Open' : 'Abrir')}</span>
                         <ChevronRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
                       </div>
                     </Link>
@@ -670,13 +857,26 @@ export default function DashboardNavbar({
               </div>
             </div>
 
-            {/* Pie del Launcher con cuenta y botón de Cerrar Sesión */}
-            <div className="px-5 sm:px-8 py-3.5 bg-gray-50 border-t border-gray-100 flex flex-col sm:flex-row items-center justify-between gap-3">
-              <div className="text-xs text-gray-600 font-medium truncate flex items-center gap-2">
-                <span>{dict.common.language}:</span>
+            {/* Pie del Launcher con Instalar App, Idioma y Cerrar Sesión */}
+            <div className="px-4 sm:px-8 py-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom))] bg-gray-50 border-t border-gray-100 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+              <div className="text-xs text-gray-600 font-medium flex items-center gap-2">
+                <span className="hidden sm:inline">{dict.common.language}:</span>
                 <LanguageSelector variant="pill" />
+                {!isRunningStandalone && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsGridLauncherOpen(false)
+                      triggerPwaInstallModal()
+                    }}
+                    className="inline-flex items-center gap-1.5 text-xs font-extrabold text-purple-700 bg-purple-50 hover:bg-purple-100 border border-purple-200 px-3 py-1.5 rounded-xl transition cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>{isEn ? 'Install App' : 'Instalar App'}</span>
+                  </button>
+                )}
               </div>
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2">
                 {externalWebUrl && (
                   <Link
                     href={externalWebUrl}
@@ -684,7 +884,7 @@ export default function DashboardNavbar({
                     className="inline-flex items-center gap-1.5 text-xs font-bold text-gray-600 hover:text-gray-950 px-3 py-1.5 rounded-xl hover:bg-gray-200/60 transition"
                   >
                     <Globe className="w-3.5 h-3.5" />
-                    <span>Ver Web</span>
+                    <span>{isEn ? 'Web' : 'Ver Web'}</span>
                   </Link>
                 )}
                 <form action={logout}>
@@ -693,7 +893,7 @@ export default function DashboardNavbar({
                     className="inline-flex items-center gap-1.5 text-xs font-bold text-red-600 hover:bg-red-50 px-3 py-1.5 rounded-xl transition cursor-pointer"
                   >
                     <LogOut className="w-3.5 h-3.5" />
-                    <span>Cerrar Sesión</span>
+                    <span>{isEn ? 'Log Out' : 'Salir'}</span>
                   </button>
                 </form>
               </div>

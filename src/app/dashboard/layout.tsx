@@ -59,7 +59,7 @@ export default async function DashboardLayout({
   )
 
   return (
-    <div className="min-h-screen bg-gray-50 text-gray-900 flex flex-col">
+    <div className="min-h-dvh bg-gray-50 text-gray-900 flex flex-col">
       {/* Banner de Modo Soporte Técnico / Impersonación */}
       {isImpersonating && effectiveUser && (
         <ImpersonationBanner impersonatedUser={effectiveUser} />
@@ -69,7 +69,7 @@ export default async function DashboardLayout({
         {/* Notificaciones Flotantes Globales de Éxito / Error */}
         <GlobalToast />
 
-        {/* Barra Superior Limpia + Lanzador Visual en Cuadrícula (Sin Panel Lateral) */}
+        {/* Barra Superior + Barra Inferior Móvil Nativa + Lanzador Visual */}
         <DashboardNavbar 
           userEmail={effectiveUser?.email || undefined} 
           userId={effectiveUser?.id || undefined} 
@@ -83,9 +83,9 @@ export default async function DashboardLayout({
           isWhiteLabeledClient={!showMasterAdminSidebar && whiteLabelInfo.isWhiteLabeledClient}
         />
 
-        {/* Contenido Principal en Pantalla Limpia */}
-        <main className="flex-1 p-4 sm:p-6 md:p-8 w-full overflow-x-hidden">
-          <div className="max-w-6xl mx-auto w-full space-y-6">
+        {/* Contenido Principal Mobile-First con espacio seguro para el dock inferior móvil */}
+        <main className="flex-1 px-3.5 pt-4 pb-24 sm:px-6 sm:pt-6 sm:pb-24 md:p-8 w-full overflow-x-hidden">
+          <div className="max-w-6xl mx-auto w-full space-y-4 sm:space-y-6">
             {/* Banner de Instalación PWA (Agregar a pantalla de inicio) */}
             <PwaInstallPrompt />
 

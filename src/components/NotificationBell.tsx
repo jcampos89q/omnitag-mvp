@@ -120,14 +120,14 @@ export default function NotificationBell({
         )}
       </button>
 
-      {/* Menú Desplegable de Notificaciones */}
+      {/* Menú Desplegable de Notificaciones (Centrado seguro en móvil, popover alineado en escritorio) */}
       {isOpen && (
         <>
           <div 
-            className="fixed inset-0 z-40 bg-black/5 md:bg-transparent" 
+            className="fixed inset-0 z-40 bg-black/20 sm:bg-transparent" 
             onClick={() => setIsOpen(false)} 
           />
-          <div className={`absolute ${dropdownPositionClass} w-[calc(100vw-2rem)] max-w-sm sm:w-96 bg-white rounded-3xl shadow-2xl border border-gray-200 z-50 overflow-hidden animate-in fade-in zoom-in-95 duration-150 text-left`}>
+          <div className={`fixed left-3 right-3 top-[calc(3.75rem+env(safe-area-inset-top))] sm:absolute sm:top-auto sm:left-auto ${dropdownPositionClass} sm:w-96 bg-white rounded-3xl shadow-2xl border border-gray-200 z-50 overflow-hidden animate-in fade-in zoom-in-95 duration-150 text-left`}>
             <div className="p-4 bg-gradient-to-r from-gray-50 to-purple-50/30 border-b border-gray-200 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <div className="w-7 h-7 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center">

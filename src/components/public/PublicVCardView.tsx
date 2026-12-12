@@ -111,7 +111,7 @@ async function OwnerManagementBars({
           </div>
         </div>
 
-        <div className="fixed bottom-5 right-5 z-50 animate-in fade-in slide-in-from-bottom-2">
+        <div className="fixed bottom-[calc(1.25rem+env(safe-area-inset-bottom))] right-4 z-50 animate-in fade-in slide-in-from-bottom-2">
           <Link
             href="/dashboard/vcard"
             className="flex items-center gap-2 bg-black/90 hover:bg-black text-amber-400 font-extrabold text-xs px-4 py-2.5 rounded-full shadow-2xl border border-white/20 backdrop-blur-md hover:scale-105 transition-all"
@@ -212,7 +212,7 @@ export default async function PublicVCardView({
       {canonicalPath && <CanonicalUrlReplacer targetPath={canonicalPath} />}
 
       <div
-        className={`min-h-screen py-8 sm:py-14 px-3 sm:px-6 lg:px-8 flex flex-col items-center justify-center transition-colors duration-300 ${themeFontClass}`}
+        className={`min-h-dvh py-6 sm:py-14 px-3 sm:px-6 lg:px-8 pb-[calc(2rem+env(safe-area-inset-bottom))] flex flex-col items-center justify-center transition-colors duration-300 ${themeFontClass}`}
         style={{
           backgroundColor: theme.bg_color,
         }}
