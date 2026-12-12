@@ -54,12 +54,43 @@ function getBrandMemMap(): Map<string, { expiresAt: number; value: PublicBrandRe
   return g.__omnitagPublicBrandCache as Map<string, { expiresAt: number; value: PublicBrandResult }>
 }
 
+type UserWhiteLabelResult = {
+  activeBrand: WhiteLabelBrandConfig
+  isWhiteLabeledClient: boolean
+  isReseller: boolean
+  isResellerActive: boolean
+  resellerQuota: number
+  resellerExpiresAt: string | null
+  ownBrandConfig: WhiteLabelBrandConfig
+  parentResellerId: string | null
+}
+
+const USER_WL_L1_TTL_MS = 45_000
+
+function getUserWlMemMap(): Map<string, { expiresAt: number; value: UserWhiteLabelResult }> {
+  const g = globalThis as Record<string, unknown>
+  if (!g.__omnitagUserWhiteLabelL1) {
+    g.__omnitagUserWhiteLabelL1 = new Map<string, { expiresAt: number; value: UserWhiteLabelResult }>()
+  }
+  return g.__omnitagUserWhiteLabelL1 as Map<string, { expiresAt: number; value: UserWhiteLabelResult }>
+}
+
 export function invalidatePublicBrandCache(ownerId?: string) {
   const mem = getBrandMemMap()
+  const userWlMem = getUserWlMemMap()
+  const g = globalThis as Record<string, unknown>
+  g.__omnitagResellerUsersL1 = undefined
+  if (g.__omnitagUserPlanL1 instanceof Map) {
+    if (ownerId) g.__omnitagUserPlanL1.delete(ownerId)
+    else g.__omnitagUserPlanL1.clear()
+  }
   if (ownerId) {
     mem.delete(ownerId)
+    userWlMem.delete(`${ownerId}:true`)
+    userWlMem.delete(`${ownerId}:false`)
   } else {
     mem.clear()
+    userWlMem.clear()
   }
   try {
     revalidateTag('public-brand', { expire: 0 })
@@ -71,22 +102,7 @@ export function invalidatePublicBrandCache(ownerId?: string) {
   }
 }
 
-/**
- * Resuelve la configuración de Marca Blanca y estado de Distribuidor para un usuario:
- * - Si el usuario es Super Admin o cliente directo de OmniTag -> devuelve la marca OmniTag (a menos que sea él mismo un Distribuidor con marca propia).
- * - Si el usuario es un Sub-Cliente de un Distribuidor (`parent_reseller_id`) -> hereda automáticamente la marca, logo, links de cobro y soporte de su Distribuidor.
- * - Si el usuario es un Distribuidor (`is_reseller`) -> usa su propia marca configurada y expone su cupo de clientes.
- */
-export async function resolveUserWhiteLabel(userId?: string | null, isAdmin = false): Promise<{
-  activeBrand: WhiteLabelBrandConfig
-  isWhiteLabeledClient: boolean
-  isReseller: boolean
-  isResellerActive: boolean
-  resellerQuota: number
-  resellerExpiresAt: string | null
-  ownBrandConfig: WhiteLabelBrandConfig
-  parentResellerId: string | null
-}> {
+async function computeUserWhiteLabelUncached(userId?: string | null, isAdmin = false): Promise<UserWhiteLabelResult> {
   const defaultResult = {
     activeBrand: DEFAULT_OMNITAG_BRAND,
     isWhiteLabeledClient: false,
@@ -173,6 +189,29 @@ export async function resolveUserWhiteLabel(userId?: string | null, isAdmin = fa
   } catch {
     return defaultResult
   }
+}
+
+const resolveUserWhiteLabelPerRequest = cache(
+  async (userId: string, isAdmin: boolean): Promise<UserWhiteLabelResult> => {
+    const key = `${userId}:${isAdmin}`
+    const store = getUserWlMemMap()
+    const now = Date.now()
+    const hit = store.get(key)
+    if (hit && hit.expiresAt > now) {
+      return hit.value
+    }
+    const resolved = await computeUserWhiteLabelUncached(userId, isAdmin)
+    store.set(key, { expiresAt: now + USER_WL_L1_TTL_MS, value: resolved })
+    return resolved
+  }
+)
+
+export async function resolveUserWhiteLabel(
+  userId?: string | null,
+  isAdmin = false
+): Promise<UserWhiteLabelResult> {
+  if (!userId) return computeUserWhiteLabelUncached(undefined, isAdmin)
+  return resolveUserWhiteLabelPerRequest(userId, isAdmin)
 }
 
 async function fetchPublicBrandUncached(ownerId: string): Promise<PublicBrandResult> {

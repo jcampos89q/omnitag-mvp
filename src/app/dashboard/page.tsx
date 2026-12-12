@@ -37,6 +37,7 @@ import IndustrySwitcher from '@/components/IndustrySwitcher'
 import { getIndustryConfig, normalizeIndustry, getLocalizedIndustryName, getLocalizedIndustryShortName } from '@/lib/industries'
 import { resolveUserWhiteLabel } from '@/lib/whitelabel'
 import { getServerDictionary } from '@/lib/i18n/server'
+import ResellerPage from './reseller/page'
 
 // Mapeo de iconos para tarjetas
 const cardIcons: Record<string, any> = {
@@ -63,14 +64,14 @@ export default async function DashboardPage() {
     redirect('/login')
   }
 
-  // 1. Obtener plan, perfil, giro del negocio y diccionario i18n
-  const [planInfo, { data: profile }, cookieStore, wlInfo, { dict, locale }] = await Promise.all([
+  // 1. Obtener plan, giro del negocio y diccionario i18n (reutiliza getEffectiveUser, getUserPlanInfo y resolveUserWhiteLabel ya resueltos en Layout en 0ms)
+  const [planInfo, cookieStore, wlInfo, { dict, locale }] = await Promise.all([
     getUserPlanInfo(supabase, user.id),
-    supabase.from('users').select('full_name, account_type, industry').eq('id', user.id).maybeSingle(),
     cookies(),
     resolveUserWhiteLabel(user.id, false),
     getServerDictionary()
   ])
+  const profile = user
 
   const isEn = locale === 'en'
   const t = dict.clientDashboard
@@ -90,14 +91,14 @@ export default async function DashboardPage() {
     hardwareExpiresAt
   } = planInfo
 
-  // Si es el Super Administrador y NO está en modo soporte de un cliente final,
-  // o si es un Partner/Agencia Marca Blanca, su pantalla principal es su Consola de Partner
+  // Si es el Super Administrador o un Partner/Agencia Marca Blanca (y NO está en modo soporte de un cliente final),
+  // renderizar su Consola de Partner DIRECTAMENTE sin salto HTTP 307 (ahorra un viaje de red completo al abrir la PWA)
   const isAdminInAgencyMode = cookieStore.get(ADMIN_AGENCY_MODE_COOKIE)?.value === 'true'
   if (isAdmin && !isImpersonating) {
-    redirect(isAdminInAgencyMode ? '/dashboard/reseller?view=agency' : '/dashboard/reseller?view=master')
+    return <ResellerPage searchParams={Promise.resolve({ view: isAdminInAgencyMode ? 'agency' : 'master' })} />
   }
   if (wlInfo.isReseller && !isImpersonating) {
-    redirect('/dashboard/reseller?view=agency')
+    return <ResellerPage searchParams={Promise.resolve({ view: 'agency' })} />
   }
 
   const userIndustry = user.industry || profile?.industry || 'general'

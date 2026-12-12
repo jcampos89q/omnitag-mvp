@@ -2,6 +2,39 @@ import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import { detectLocaleFromHeaders, LOCALE_COOKIE_NAME, type Locale } from '@/lib/i18n/config'
 
+function hasFreshSupabaseAccessToken(request: NextRequest): boolean {
+  try {
+    const allCookies = request.cookies.getAll()
+    const authCookies = allCookies
+      .filter((c) => c.name.startsWith('sb-') && c.name.includes('-auth-token'))
+      .sort((a, b) => a.name.localeCompare(b.name))
+
+    if (authCookies.length === 0) return false
+
+    let raw = authCookies.map((c) => c.value).join('')
+    if (raw.startsWith('base64-')) {
+      raw = Buffer.from(raw.slice(7), 'base64').toString('utf8')
+    } else if (raw.startsWith('%')) {
+      raw = decodeURIComponent(raw)
+    }
+
+    const sessionObj = JSON.parse(raw)
+    const accessToken: string | undefined = sessionObj?.access_token
+    if (!accessToken) return false
+
+    const payloadPart = accessToken.split('.')[1]
+    if (!payloadPart) return false
+
+    const payload = JSON.parse(Buffer.from(payloadPart, 'base64url').toString('utf8'))
+    const exp = Number(payload?.exp || 0)
+    // Si al JWT le quedan más de 2 minutos de vigencia, no requiere Set-Cookie de refresh en Middleware
+    // (la verificación criptográfica completa supabase.auth.getUser() ocurre en el Server Component).
+    return exp * 1000 - Date.now() > 120_000
+  } catch {
+    return false
+  }
+}
+
 export async function updateSession(
   request: NextRequest,
   customContext?: {
@@ -70,6 +103,13 @@ export async function updateSession(
     effectivePath === '/reset-password'
 
   if (!isDashboardRoute && !isAuthRoute) {
+    return supabaseResponse
+  }
+
+  // En rutas del Dashboard: si el access_token aún está fresco (>2 min para expirar),
+  // evitamos un viaje HTTP extra en Middleware porque el Server Component verifica supabase.auth.getUser().
+  // Si está próximo a expirar (<2 min) o ausente, refrescamos la sesión aquí donde sí se pueden escribir cookies.
+  if (isDashboardRoute && hasFreshSupabaseAccessToken(request)) {
     return supabaseResponse
   }
 

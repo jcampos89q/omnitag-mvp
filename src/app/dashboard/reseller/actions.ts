@@ -201,6 +201,7 @@ export async function createResellerSubClientAction(formData: FormData) {
       trial_expires_at: expiresAt.toISOString(),
     })
 
+  invalidateDomainCache()
   revalidatePath('/dashboard/reseller')
   return {
     success: true,
@@ -261,6 +262,7 @@ export async function manageSubClientPlanAction(formData: FormData) {
 
   if (error) throw new Error(error.message)
 
+  invalidateDomainCache()
   revalidatePath('/dashboard/reseller')
   return { success: true }
 }
@@ -370,6 +372,7 @@ export async function adminConfigureDistributorAction(formData: FormData) {
     })
     .eq('id', targetUserRow.id)
 
+  invalidateDomainCache()
   revalidatePath('/dashboard/reseller')
   revalidatePath('/dashboard/admin')
 
@@ -432,6 +435,7 @@ export async function adminQuickManageAgencyAction(formData: FormData) {
 
   if (error) throw new Error(error.message)
 
+  invalidateDomainCache()
   revalidatePath('/dashboard/reseller')
   return { success: true }
 }

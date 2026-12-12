@@ -1,5 +1,5 @@
 // Service Worker PWA + Notificaciones Push Flotantes de OmniTag
-const CACHE_NAME = 'omnitag-pwa-v2'
+const CACHE_NAME = 'omnitag-pwa-v3'
 const PRECACHE_ASSETS = [
   '/icon-192x192.png',
   '/icon-512x512.png',
@@ -73,9 +73,8 @@ self.addEventListener('install', function (event) {
 
 self.addEventListener('activate', function (event) {
   event.waitUntil(
-    caches
-      .keys()
-      .then(function (keys) {
+    Promise.all([
+      caches.keys().then(function (keys) {
         return Promise.all(
           keys
             .filter(function (k) {
@@ -85,10 +84,13 @@ self.addEventListener('activate', function (event) {
               return caches.delete(k)
             })
         )
-      })
-      .then(function () {
-        return self.clients.claim()
-      })
+      }),
+      self.registration.navigationPreload
+        ? self.registration.navigationPreload.enable().catch(function () {})
+        : Promise.resolve(),
+    ]).then(function () {
+      return self.clients.claim()
+    })
   )
 })
 
@@ -106,14 +108,18 @@ self.addEventListener('fetch', function (event) {
     return
   }
 
-  // Navegación HTML: Network-first con pantalla offline amigable en móvil
+  // Navegación HTML: Navigation Preload paralelo (0ms bloqueo de arranque en iOS/Android) + fallback offline
   if (req.mode === 'navigate') {
     event.respondWith(
-      fetch(req).catch(function () {
-        return new Response(OFFLINE_HTML, {
-          headers: { 'Content-Type': 'text/html; charset=utf-8' },
+      Promise.resolve(event.preloadResponse)
+        .then(function (preloaded) {
+          return preloaded || fetch(req)
         })
-      })
+        .catch(function () {
+          return new Response(OFFLINE_HTML, {
+            headers: { 'Content-Type': 'text/html; charset=utf-8' },
+          })
+        })
     )
     return
   }

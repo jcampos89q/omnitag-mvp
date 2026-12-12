@@ -247,6 +247,7 @@ export function invalidatePublicScanCaches() {
   getL1Store('__omnitagVCardL1').clear()
   getL1Store('__omnitagNfcCardL1').clear()
   getL1Store('__omnitagDeviceL1').clear()
+  getL1Store('__omnitagUserPlanL1').clear()
   try {
     revalidateTag('public-vcards', { expire: 0 })
     revalidateTag('nfc-cards', { expire: 0 })

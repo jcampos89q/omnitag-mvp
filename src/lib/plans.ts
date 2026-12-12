@@ -1,4 +1,24 @@
+import { cache } from 'react'
 import { SupabaseClient } from '@supabase/supabase-js'
+
+const PLAN_L1_TTL_MS = 20_000
+
+function getPlanL1Map(): Map<string, { expiresAt: number; value: UserPlanInfo }> {
+  const g = globalThis as Record<string, unknown>
+  if (!g.__omnitagUserPlanL1) {
+    g.__omnitagUserPlanL1 = new Map<string, { expiresAt: number; value: UserPlanInfo }>()
+  }
+  return g.__omnitagUserPlanL1 as Map<string, { expiresAt: number; value: UserPlanInfo }>
+}
+
+export function invalidateUserPlanCache(userId?: string) {
+  const store = getPlanL1Map()
+  if (userId) {
+    store.delete(userId)
+  } else {
+    store.clear()
+  }
+}
 
 export interface UserPlanInfo {
   plan: 'free' | 'pro'
@@ -50,7 +70,7 @@ export interface UserPlanInfo {
  * 3. Fin del Mes Gratis: Si no tiene suscripción mensual, la Pro Suite queda desactivada pero su hardware sigue activo todo el año.
  * 4. Suscripción Mensual: Mantiene la Pro Suite activa mes a mes.
  */
-export async function getUserPlanInfo(supabase: SupabaseClient, userId?: string): Promise<UserPlanInfo> {
+async function computeUserPlanInfoUncached(supabase: SupabaseClient, userId?: string): Promise<UserPlanInfo> {
   if (!userId) {
     return { 
       plan: 'free', 
@@ -301,4 +321,21 @@ export async function getUserPlanInfo(supabase: SupabaseClient, userId?: string)
     nfcCardToken: primaryNfcCard?.card_token || null,
     accountType: profile?.account_type || (hasReviewPlate ? 'review_plate' : 'professional')
   }
+}
+
+const getPlanPerRequest = cache(async (userId: string, supabase: SupabaseClient): Promise<UserPlanInfo> => {
+  const store = getPlanL1Map()
+  const now = Date.now()
+  const hit = store.get(userId)
+  if (hit && hit.expiresAt > now) {
+    return hit.value
+  }
+  const computed = await computeUserPlanInfoUncached(supabase, userId)
+  store.set(userId, { expiresAt: now + PLAN_L1_TTL_MS, value: computed })
+  return computed
+})
+
+export async function getUserPlanInfo(supabase: SupabaseClient, userId?: string): Promise<UserPlanInfo> {
+  if (!userId) return computeUserPlanInfoUncached(supabase, undefined)
+  return getPlanPerRequest(userId, supabase)
 }

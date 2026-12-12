@@ -25,20 +25,13 @@ export default async function ResellerPage({
     : 'master'
 
   const supabase = await createClient()
-  const { user: effectiveUser, realAdmin, isImpersonating } = await getEffectiveUser(supabase)
+  const { user: effectiveUser, isImpersonating, isRealAdmin } = await getEffectiveUser(supabase)
 
   if (!effectiveUser) {
     redirect('/login')
   }
 
-  const realUserId = realAdmin?.id || effectiveUser.id
-  const { data: realProfile } = await supabase
-    .from('users')
-    .select('is_admin')
-    .eq('id', realUserId)
-    .maybeSingle()
-
-  const isAdmin = Boolean(realProfile?.is_admin) && !isImpersonating
+  const isAdmin = Boolean(isRealAdmin) && !isImpersonating
   const wlInfo = await resolveUserWhiteLabel(effectiveUser.id, isAdmin)
 
   // Si el usuario NO es Distribuidor ni Super Admin, mostrar página de venta de la Licencia Partner Marca Blanca
@@ -115,18 +108,32 @@ export default async function ResellerPage({
     )
   }
 
-  // Obtener lista de usuarios desde Auth y public.users para armar sub-clientes y distribuidores
-  const adminClient = getAdminClient()
-  const [{ data: authList }, { data: publicUsers }] = await Promise.all([
-    adminClient.auth.admin.listUsers({ perPage: 1000 }),
-    adminClient
-      .from('users')
-      .select('id, email, full_name, industry, subscription_expires_at, trial_expires_at, created_at')
-      .order('created_at', { ascending: false }),
-  ])
+  // Obtener lista de usuarios con caché L1 ultrarrápida (20s, invalidada al instante al crear/editar agencias o sub-clientes)
+  const g = globalThis as Record<string, unknown>
+  const nowMs = Date.now()
+  let cachedUsersSnapshot = g.__omnitagResellerUsersL1 as
+    | { expiresAt: number; allAuthUsers: any[]; publicUsers: any[] }
+    | undefined
 
-  const publicMap = new Map((publicUsers || []).map(u => [u.id, u]))
-  const allAuthUsers = authList?.users || []
+  if (!cachedUsersSnapshot || cachedUsersSnapshot.expiresAt <= nowMs) {
+    const adminClient = getAdminClient()
+    const [{ data: authList }, { data: publicUsersRows }] = await Promise.all([
+      adminClient.auth.admin.listUsers({ perPage: 1000 }),
+      adminClient
+        .from('users')
+        .select('id, email, full_name, industry, subscription_expires_at, trial_expires_at, created_at')
+        .order('created_at', { ascending: false }),
+    ])
+    cachedUsersSnapshot = {
+      expiresAt: nowMs + 20_000,
+      allAuthUsers: authList?.users || [],
+      publicUsers: publicUsersRows || [],
+    }
+    g.__omnitagResellerUsersL1 = cachedUsersSnapshot
+  }
+
+  const publicMap = new Map(cachedUsersSnapshot.publicUsers.map(u => [u.id, u]))
+  const allAuthUsers = cachedUsersSnapshot.allAuthUsers
 
   // 1. Sub-clientes que pertenecen a este Distribuidor
   const subClients: SubClientItem[] = []

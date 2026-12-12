@@ -474,9 +474,8 @@ export default function DashboardNavbar({
     return pathname.startsWith(cleanHref)
   }
 
-  const isMainGridHome = (isAdmin || isReseller)
-    ? pathname === '/dashboard/reseller'
-    : pathname === '/dashboard'
+  const isMainGridHome =
+    pathname === '/dashboard' || ((isAdmin || isReseller) && pathname === '/dashboard/reseller')
 
   const activeItem = navItems.find(item => isActive(item.href) && item.href !== '/dashboard')
   const homeUrl = isAdmin
@@ -485,8 +484,22 @@ export default function DashboardNavbar({
     ? '/dashboard/reseller?view=agency'
     : '/dashboard'
 
+  // Estado optimista instantáneo (0ms) al tocar cualquier pestaña o herramienta en móvil
+  const [pendingHref, setPendingHref] = useState<string | null>(null)
+  useEffect(() => {
+    setPendingHref(null)
+  }, [pathname])
+
+  const markNavigating = (href: string) => {
+    const cleanTarget = href.split('?')[0]
+    if (cleanTarget !== pathname) {
+      setPendingHref(href)
+    }
+  }
+
   const handleNavItemClick = async (item: NavItem) => {
     setIsGridLauncherOpen(false)
+    markNavigating(item.href)
     if (isRealSuperAdmin && item.href === '/dashboard/reseller?view=master' && !isAdmin) {
       const { switchAdminAgencyModeAction } = await import('@/app/dashboard/reseller/actions')
       await switchAdminAgencyModeAction(false)
@@ -592,10 +605,25 @@ export default function DashboardNavbar({
         { name: isEn ? 'Settings' : 'Ajustes', href: '/dashboard/settings', icon: UserCircle },
       ]
 
+  // Prefetch automático de las pestañas principales móviles para transición instantánea
+  useEffect(() => {
+    for (const tab of mobileBottomTabs) {
+      try {
+        router.prefetch(tab.href)
+      } catch {
+        // Ignorar en modo offline
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathname])
+
   return (
     <>
       {/* 1. BARRA SUPERIOR MOBILE-FIRST CON SOPORTE SAFE-AREA (NOTCH / DYNAMIC ISLAND) */}
-      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-gray-200/80 shadow-2xs pt-safe">
+      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-gray-200/80 shadow-2xs pt-safe relative">
+        {pendingHref && (
+          <div className="absolute bottom-0 inset-x-0 h-0.5 bg-linear-to-r from-purple-600 via-indigo-500 to-amber-500 animate-pulse" />
+        )}
         <div className="max-w-6xl mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2">
           {/* Izquierda: En móvil dentro de subpágina prioriza navegación limpia; en inicio muestra marca */}
           <div className="flex items-center gap-2 sm:gap-3.5 min-w-0 flex-1">
@@ -717,12 +745,18 @@ export default function DashboardNavbar({
         <div className="grid grid-cols-5 items-center px-1.5 h-15">
           {mobileBottomTabs.map((tab) => {
             const Icon = tab.icon
-            const active = isActive(tab.href) && !isGridLauncherOpen
+            const active =
+              !isGridLauncherOpen &&
+              (pendingHref ? pendingHref === tab.href : isActive(tab.href))
             return (
               <Link
                 key={tab.href}
                 href={tab.href}
-                onClick={() => setIsGridLauncherOpen(false)}
+                prefetch={true}
+                onClick={() => {
+                  setIsGridLauncherOpen(false)
+                  markNavigating(tab.href)
+                }}
                 className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl transition-colors ${
                   active ? 'text-purple-700' : 'text-gray-500 active:text-gray-900'
                 }`}

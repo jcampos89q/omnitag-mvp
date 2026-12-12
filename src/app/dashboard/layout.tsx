@@ -18,18 +18,9 @@ export default async function DashboardLayout({
   children: React.ReactNode
 }) {
   const supabase = await createClient()
-  const { user: effectiveUser, realAdmin, isImpersonating } = await getEffectiveUser(supabase)
+  const [{ user: effectiveUser, isImpersonating, isRealAdmin: realIsAdmin }, cookieStore, headersList] =
+    await Promise.all([getEffectiveUser(supabase), cookies(), headers()])
 
-  // Rol de admin del usuario autenticado real
-  const realUserId = realAdmin?.id || effectiveUser?.id || ''
-  const { data: realProfile } = await supabase
-    .from('users')
-    .select('is_admin')
-    .eq('id', realUserId)
-    .maybeSingle()
-
-  const realIsAdmin = Boolean(realProfile?.is_admin)
-  const cookieStore = await cookies()
   const isAdminInAgencyMode = Boolean(realIsAdmin && cookieStore.get(ADMIN_AGENCY_MODE_COOKIE)?.value === 'true')
   const showMasterAdminSidebar = Boolean(realIsAdmin && !isImpersonating && !isAdminInAgencyMode)
 
@@ -40,7 +31,6 @@ export default async function DashboardLayout({
   ])
 
   // Detectar si está en la página de facturación para permitirle pagar
-  const headersList = await headers()
   const currentPath = headersList.get('x-current-path') || ''
   const isBillingRoute = currentPath.startsWith('/dashboard/billing')
 

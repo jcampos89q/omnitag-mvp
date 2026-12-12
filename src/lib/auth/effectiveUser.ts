@@ -1,5 +1,7 @@
-﻿import { SupabaseClient } from '@supabase/supabase-js'
+﻿import { cache } from 'react'
+import { SupabaseClient } from '@supabase/supabase-js'
 import { cookies } from 'next/headers'
+import { createClient } from '@/lib/supabase/server'
 
 export interface EffectiveUser {
   id: string
@@ -18,25 +20,23 @@ export interface EffectiveUserResult {
     email?: string | null
   } | null
   isImpersonating: boolean
+  isRealAdmin: boolean
 }
 
 export const IMPERSONATE_COOKIE_NAME = 'omnitag_impersonate_user_id'
 export const ADMIN_AGENCY_MODE_COOKIE = 'omnitag_admin_agency_mode'
 
-/**
- * Obtiene el usuario activo para el panel:
- * Si el usuario es Administrador y tiene activa la cookie de soporte "omnitag_impersonate_user_id",
- * devuelve los datos del cliente impersonado para que el admin vea el panel exactamente como él.
- * De lo contrario, devuelve el usuario normal en sesión.
- */
-export async function getEffectiveUser(supabase: SupabaseClient): Promise<EffectiveUserResult> {
-  const { data: { user: authUser } } = await supabase.auth.getUser()
+const resolveEffectiveUserPerRequest = cache(async (): Promise<EffectiveUserResult> => {
+  const supabase = await createClient()
+  const [{ data: { user: authUser } }, cookieStore] = await Promise.all([
+    supabase.auth.getUser(),
+    cookies(),
+  ])
 
   if (!authUser) {
-    return { user: null, realAdmin: null, isImpersonating: false }
+    return { user: null, realAdmin: null, isImpersonating: false, isRealAdmin: false }
   }
 
-  // 1. Verificar si el usuario autenticado es Administrador
   const { data: profile } = await supabase
     .from('users')
     .select('id, email, full_name, is_admin, account_type, industry, avatar_url')
@@ -44,19 +44,19 @@ export async function getEffectiveUser(supabase: SupabaseClient): Promise<Effect
     .maybeSingle()
 
   const isAdmin = Boolean(profile?.is_admin)
-
-  // 2. Revisar si tiene la cookie de soporte activa (para Super Admin o para un Partner atendiendo a su sub-cliente)
-  const cookieStore = await cookies()
   const targetUserId = cookieStore.get(IMPERSONATE_COOKIE_NAME)?.value
 
   if (targetUserId && targetUserId !== authUser.id) {
     let canImpersonate = isAdmin
+    let targetMeta: Record<string, any> | undefined
+
     if (!canImpersonate) {
       try {
         const { getAdminClient } = await import('@/lib/supabase/admin')
         const adminClient = getAdminClient()
         const { data: targetAuth } = await adminClient.auth.admin.getUserById(targetUserId)
-        canImpersonate = targetAuth?.user?.user_metadata?.parent_reseller_id === authUser.id
+        targetMeta = targetAuth?.user?.user_metadata
+        canImpersonate = targetMeta?.parent_reseller_id === authUser.id
       } catch {
         canImpersonate = false
       }
@@ -78,18 +78,19 @@ export async function getEffectiveUser(supabase: SupabaseClient): Promise<Effect
             account_type: targetUser.account_type || 'professional',
             industry: targetUser.industry || 'general',
             avatar_url: targetUser.avatar_url,
+            user_metadata: targetMeta,
           },
           realAdmin: {
             id: authUser.id,
             email: authUser.email,
           },
           isImpersonating: true,
+          isRealAdmin: isAdmin,
         }
       }
     }
   }
 
-  // 3. Flujo normal (sin impersonación)
   return {
     user: {
       id: authUser.id,
@@ -102,5 +103,14 @@ export async function getEffectiveUser(supabase: SupabaseClient): Promise<Effect
     },
     realAdmin: null,
     isImpersonating: false,
+    isRealAdmin: isAdmin,
   }
+})
+
+/**
+ * Obtiene el usuario activo para el panel deduplicado por request (React.cache):
+ * Layout, Página y componentes hijos comparten exactamente 1 sola verificación por petición.
+ */
+export async function getEffectiveUser(_supabase?: SupabaseClient): Promise<EffectiveUserResult> {
+  return resolveEffectiveUserPerRequest()
 }
