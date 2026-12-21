@@ -9,7 +9,7 @@ export default async function manifest(): Promise<MetadataRoute.Manifest> {
 
   const appName = partnerBrand?.brand_name
     ? `${partnerBrand.brand_name} — Panel Móvil`
-    : 'OmniTag — Panel de Negocio & Fidelización'
+    : 'OmniTag'
   const shortName = partnerBrand?.brand_name || 'OmniTag'
 
   return {
@@ -18,12 +18,12 @@ export default async function manifest(): Promise<MetadataRoute.Manifest> {
     short_name: shortName,
     description:
       'Gestiona tu vCard NFC, Reseñas Google con Escudo Anti-Quejas, Menús Digitales, Citas y Contactos CRM desde tu móvil.',
-    start_url: '/dashboard',
+    start_url: '/app-launch',
     scope: '/',
     display: 'standalone',
     orientation: 'portrait',
-    background_color: '#ffffff',
-    theme_color: '#ffffff',
+    background_color: '#0f172a',
+    theme_color: '#0f172a',
     categories: ['business', 'productivity', 'marketing'],
     icons: [
       {

@@ -1,6 +1,8 @@
-// Service Worker PWA + Notificaciones Push Flotantes de OmniTag (Zero-Latency Streaming)
-const CACHE_NAME = 'omnitag-pwa-v4'
+// Service Worker PWA + Instant Launch Splash + Notificaciones Push Flotantes de OmniTag
+const CACHE_NAME = 'omnitag-pwa-v5'
+const LAUNCH_SHELL_PATH = '/app-launch'
 const PRECACHE_ASSETS = [
+  LAUNCH_SHELL_PATH,
   '/icon-192x192.png',
   '/icon-512x512.png',
   '/icon-maskable-512x512.png',
@@ -12,7 +14,11 @@ self.addEventListener('install', function (event) {
   self.skipWaiting()
   event.waitUntil(
     caches.open(CACHE_NAME).then(function (cache) {
-      return cache.addAll(PRECACHE_ASSETS).catch(function () {})
+      return Promise.all(
+        PRECACHE_ASSETS.map(function (asset) {
+          return cache.add(asset).catch(function () {})
+        })
+      )
     })
   )
 })
@@ -31,7 +37,6 @@ self.addEventListener('activate', function (event) {
             })
         )
       }),
-      // Desactivar navigationPreload previo si estaba activo para no interferir con WebKit iOS
       self.registration.navigationPreload
         ? self.registration.navigationPreload.disable().catch(function () {})
         : Promise.resolve(),
@@ -41,8 +46,9 @@ self.addEventListener('activate', function (event) {
   )
 })
 
-// Solo interceptar iconos/activos estáticos precacheados.
-// Las navegaciones HTML (navigate / RSC) pasan directo al socket HTTP/2 sin 0ms de bloqueo del Service Worker en iOS/Android.
+// 1. /app-launch (start_url de la PWA en Android e iOS): respuesta instantánea <10ms desde memoria local (Stale-While-Revalidate)
+// 2. Iconos estáticos: Cache-First
+// 3. /dashboard y rutas dinámicas/RSC: pasan directo al socket HTTP/2 sin bloqueo del Service Worker
 self.addEventListener('fetch', function (event) {
   const req = event.request
   if (req.method !== 'GET') return
@@ -50,7 +56,29 @@ self.addEventListener('fetch', function (event) {
   const url = new URL(req.url)
   if (url.origin !== self.location.origin) return
 
-  if (PRECACHE_ASSETS.includes(url.pathname)) {
+  // Solo para la navegación inicial /app-launch (no peticiones RSC)
+  if (url.pathname === LAUNCH_SHELL_PATH && req.mode === 'navigate') {
+    event.respondWith(
+      caches.open(CACHE_NAME).then(function (cache) {
+        return cache.match(LAUNCH_SHELL_PATH).then(function (cached) {
+          const networkFetch = fetch(req)
+            .then(function (res) {
+              if (res && res.status === 200) {
+                cache.put(LAUNCH_SHELL_PATH, res.clone())
+              }
+              return res
+            })
+            .catch(function () {
+              return cached
+            })
+          return cached || networkFetch
+        })
+      })
+    )
+    return
+  }
+
+  if (url.pathname !== LAUNCH_SHELL_PATH && PRECACHE_ASSETS.includes(url.pathname)) {
     event.respondWith(
       caches.match(req).then(function (cached) {
         return (
