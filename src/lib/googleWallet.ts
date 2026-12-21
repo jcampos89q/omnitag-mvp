@@ -300,7 +300,9 @@ export function generateVCardWalletUrl(params: VCardPassParams): {
 
   try {
     const classSuffix = sanitizeWalletId(`vcard_${params.vcardSlug}_v4`)
-    const objectSuffix = sanitizeWalletId(`vcard_${params.vcardSlug}_obj_v4`)
+    // Cada persona que guarda la vCard necesita su propio objectId único ligado a la misma classId
+    const uniqueHolderId = `${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`
+    const objectSuffix = sanitizeWalletId(`vcard_${params.vcardSlug}_${uniqueHolderId}_v4`)
 
     const classId = `${issuerId}.${classSuffix}`
     const objectId = `${issuerId}.${objectSuffix}`

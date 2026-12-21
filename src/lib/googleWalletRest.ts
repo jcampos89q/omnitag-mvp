@@ -345,7 +345,7 @@ export async function sendVCardPushMessage(params: {
 
   try {
     let matchedClasses = 0
-    let objectsNotified = 0
+    let objectsCount = 0
     let lastResult: any = null
 
     for (const suffix of candidateSuffixes) {
@@ -380,8 +380,8 @@ export async function sendVCardPushMessage(params: {
 
       matchedClasses += 1
 
-      // 2. Listar todos los pases (genericObject) activos bajo esta clase y disparar TEXT_AND_NOTIFY
-      //    (En Generic Passes de Google Wallet, la alerta Push en pantalla de bloqueo se dispara a nivel Object)
+      // 2. Si incluye URL de acción, actualizar únicamente los enlaces interactivos de los objetos activos
+      //    (SIN llamar addMessage en el objeto para NO duplicar mensajes con la clase ni gastar doble cuota de 3/24h)
       const listObjRes = await fetch(
         `https://walletobjects.googleapis.com/walletobjects/v1/genericObject?classId=${encodeURIComponent(classId)}`,
         {
@@ -393,12 +393,11 @@ export async function sendVCardPushMessage(params: {
       if (listObjRes.ok) {
         const listObjData = await listObjRes.json().catch(() => ({}))
         const objects: any[] = Array.isArray(listObjData?.resources) ? listObjData.resources : []
+        objectsCount += objects.length
 
-        for (const obj of objects) {
-          if (!obj?.id) continue
-
-          // Si incluye URL de acción, actualizar también los botones interactivos del pase
-          if (params.actionUrl && /^https?:\/\//i.test(params.actionUrl)) {
+        if (params.actionUrl && /^https?:\/\//i.test(params.actionUrl)) {
+          for (const obj of objects) {
+            if (!obj?.id) continue
             const existingUris: any[] = Array.isArray(obj?.linksModuleData?.uris)
               ? obj.linksModuleData.uris.filter((u: any) => u?.uri !== params.actionUrl)
               : []
@@ -423,23 +422,10 @@ export async function sendVCardPushMessage(params: {
               }
             ).catch(() => {})
           }
-
-          const objMsg = await postWalletMessageWithNotifyFallback({
-            endpointUrl: `https://walletobjects.googleapis.com/walletobjects/v1/genericObject/${encodeURIComponent(obj.id)}/addMessage`,
-            token,
-            header: params.title,
-            body: formattedBody,
-            msgId,
-          })
-
-          if (objMsg.ok) {
-            objectsNotified += 1
-            lastResult = objMsg.result
-          }
         }
       }
 
-      // 3. Registrar también el mensaje en la clase para futuros contactos que guarden el pase
+      // 3. Enviar TEXT_AND_NOTIFY UNA SOLA VEZ a nivel genericClass (Broadcast oficial de Google Wallet a todos los pases guardados)
       const classMsg = await postWalletMessageWithNotifyFallback({
         endpointUrl: `https://walletobjects.googleapis.com/walletobjects/v1/genericClass/${encodeURIComponent(classId)}/addMessage`,
         token,
@@ -447,9 +433,17 @@ export async function sendVCardPushMessage(params: {
         body: formattedBody,
         msgId,
       })
-      if (classMsg.ok) {
-        lastResult = classMsg.result
+
+      if (!classMsg.ok) {
+        const errorMsg = classMsg.result?.error?.message || 'Error al publicar notificación en Google Wallet'
+        return {
+          success: false,
+          error: errorMsg,
+          data: classMsg.result,
+        }
       }
+
+      lastResult = classMsg.result
     }
 
     // 4. Si aún nadie había guardado esta vCard en Google Wallet, inicializar la clase _v4 automáticamente
@@ -495,7 +489,7 @@ export async function sendVCardPushMessage(params: {
 
     return {
       success: true,
-      recipientsNotified: objectsNotified,
+      recipientsNotified: objectsCount,
       data: lastResult,
     }
   } catch (err: any) {
