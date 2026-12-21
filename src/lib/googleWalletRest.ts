@@ -2,16 +2,10 @@ import crypto from 'crypto'
 
 let cachedToken: { token: string; expiresAt: number } | null = null
 
-/**
- * Sanitiza identificadores según el estándar de Google Wallet
- */
 function sanitizeWalletId(str: string): string {
   return str.replace(/[^a-zA-Z0-9_\-\.]/g, '_')
 }
 
-/**
- * Codificación Base64URL según estándar RFC 7515
- */
 function base64url(input: string | Buffer): string {
   const buf = Buffer.isBuffer(input) ? input : Buffer.from(input)
   return buf
@@ -21,16 +15,12 @@ function base64url(input: string | Buffer): string {
     .replace(/\//g, '_')
 }
 
-/**
- * Obtiene un token de acceso OAuth2 con alcance wallet_object.issuer
- * con almacenamiento en caché automático en memoria.
- */
 export async function getGoogleWalletAccessToken(): Promise<{
   token?: string
   error?: string
 }> {
   const clientEmail = process.env.GOOGLE_WALLET_CLIENT_EMAIL
-  let privateKey = process.env.GOOGLE_WALLET_PRIVATE_KEY
+  const privateKey = process.env.GOOGLE_WALLET_PRIVATE_KEY
 
   if (!clientEmail || !privateKey) {
     return { error: 'Credenciales de Google Wallet no configuradas en variables de entorno.' }
@@ -38,13 +28,11 @@ export async function getGoogleWalletAccessToken(): Promise<{
 
   const now = Math.floor(Date.now() / 1000)
 
-  // Reusar token en caché si aún le quedan más de 5 minutos de vida
   if (cachedToken && cachedToken.expiresAt > now + 300) {
     return { token: cachedToken.token }
   }
 
   try {
-    // Normalizar clave privada
     let formattedKey = privateKey.trim()
     if (
       (formattedKey.startsWith('"') && formattedKey.endsWith('"')) ||
@@ -88,7 +76,9 @@ export async function getGoogleWalletAccessToken(): Promise<{
     const data = await response.json()
     if (!response.ok || !data.access_token) {
       console.error('Error obteniendo token OAuth2 de Google Wallet:', data)
-      return { error: data.error_description || data.error || 'Error al autenticar con Google Cloud.' }
+      return {
+        error: data.error_description || data.error || 'Error al autenticar con Google Cloud.',
+      }
     }
 
     cachedToken = {
@@ -104,7 +94,49 @@ export async function getGoogleWalletAccessToken(): Promise<{
 }
 
 /**
- * Envía un mensaje Push masivo (Broadcast) a todos los clientes que guardaron el pase
+ * Despacha un mensaje a un recurso (Class u Object) de Google Wallet usando TEXT_AND_NOTIFY
+ * para activar la notificación Push real en la pantalla del teléfono (con fallback a TEXT si supera cuota de 3/24h).
+ */
+async function postWalletMessageWithNotifyFallback(params: {
+  endpointUrl: string
+  token: string
+  header: string
+  body: string
+  msgId: string
+}): Promise<{ ok: boolean; status: number; result: any }> {
+  const sendWithType = async (messageType: 'TEXT_AND_NOTIFY' | 'TEXT') => {
+    const res = await fetch(params.endpointUrl, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${params.token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        message: {
+          id: `${params.msgId}_${messageType.toLowerCase()}`,
+          header: params.header,
+          body: params.body,
+          messageType,
+        },
+      }),
+    })
+    const result = await res.json().catch(() => ({}))
+    return { ok: res.ok, status: res.status, result }
+  }
+
+  // 1. Intentar TEXT_AND_NOTIFY para disparar notificación Push en pantalla de bloqueo Android
+  const primary = await sendWithType('TEXT_AND_NOTIFY')
+  if (primary.ok || primary.status === 404 || primary.status === 403 || primary.status === 401) {
+    return primary
+  }
+
+  // 2. Si Google devuelve 400 (ej. límite de 3 notificaciones push por 24h alcanzado o restricción de clase), entregar como TEXT
+  return await sendWithType('TEXT')
+}
+
+/**
+ * Envía un mensaje Push masivo (Broadcast) a todos los miembros del programa de fidelización
+ * compatible con pases _v4, _v3, _v2 y legacy.
  */
 export async function sendLoyaltyPushMessage(params: {
   programSlug: string
@@ -128,55 +160,76 @@ export async function sendLoyaltyPushMessage(params: {
     return { success: false, error: tokenError || 'No se pudo obtener autorización de Google.' }
   }
 
-  const classSuffix = sanitizeWalletId(`loyalty_${params.programSlug}_v2`)
-  const classId = `${issuerId}.${classSuffix}`
+  const candidateSuffixes = [
+    sanitizeWalletId(`loyalty_${params.programSlug}_v4`),
+    sanitizeWalletId(`loyalty_${params.programSlug}_v3`),
+    sanitizeWalletId(`loyalty_${params.programSlug}_v2`),
+    sanitizeWalletId(`loyalty_${params.programSlug}`),
+  ]
+
+  const formattedBody = params.actionUrl
+    ? `${params.body}\n\n👉 ${params.actionLabel || 'Ver Enlace'}: ${params.actionUrl}`
+    : params.body
+
+  const msgId = `loy_${Date.now()}`
 
   try {
-    const url = `https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/${encodeURIComponent(classId)}/addMessage`
-    const formattedBody = params.actionUrl
-      ? `${params.body}\n\n👉 ${params.actionLabel || 'Ver Enlace'}: ${params.actionUrl}`
-      : params.body
+    let deliveredCount = 0
+    let lastResult: any = null
+    let lastStatus = 404
 
-    const payload = {
-      message: {
+    for (const suffix of candidateSuffixes) {
+      const classId = `${issuerId}.${suffix}`
+      const url = `https://walletobjects.googleapis.com/walletobjects/v1/loyaltyClass/${encodeURIComponent(classId)}/addMessage`
+
+      const attempt = await postWalletMessageWithNotifyFallback({
+        endpointUrl: url,
+        token,
         header: params.title,
         body: formattedBody,
-        kind: 'walletobjects#message',
-        messageType: 'TEXT',
-      },
-    }
+        msgId,
+      })
 
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(payload),
-    })
+      lastResult = attempt.result
+      lastStatus = attempt.status
 
-    const result = await res.json()
-
-    if (!res.ok) {
-      const errorMsg = result?.error?.message || 'Error desconocido de Google Wallet API'
-      const isApiDisabled = result?.error?.status === 'PERMISSION_DENIED' && errorMsg.includes('Google Wallet API has not been used')
-      return {
-        success: false,
-        error: errorMsg,
-        needsApiEnable: isApiDisabled,
-        data: result,
+      if (attempt.ok) {
+        deliveredCount += 1
+      } else if (attempt.status !== 404) {
+        const errorMsg = attempt.result?.error?.message || 'Error de Google Wallet API'
+        const isApiDisabled =
+          attempt.result?.error?.status === 'PERMISSION_DENIED' &&
+          errorMsg.includes('Google Wallet API has not been used')
+        return {
+          success: false,
+          error: errorMsg,
+          needsApiEnable: isApiDisabled,
+          data: attempt.result,
+        }
       }
     }
 
-    return { success: true, data: result }
+    if (deliveredCount === 0 && lastStatus === 404) {
+      return {
+        success: false,
+        error:
+          'Aún ningún cliente ha guardado esta tarjeta de sellos en Google Wallet. Guarda al menos un pase en un teléfono Android para activar el canal Push.',
+        data: lastResult,
+      }
+    }
+
+    return { success: true, data: lastResult }
   } catch (err: any) {
     console.error('Error enviando mensaje push a Google Wallet:', err)
-    return { success: false, error: err.message || 'Fallo de conexión al enviar el mensaje push.' }
+    return {
+      success: false,
+      error: err.message || 'Fallo de conexión al enviar el mensaje push.',
+    }
   }
 }
 
 /**
- * Actualiza los sellos de un cliente en su Google Wallet en tiempo real (disparando actualización en su móvil)
+ * Actualiza los sellos de un cliente en su Google Wallet en tiempo real (_v4 con fallback a _v2 y sin sufijo)
  */
 export async function updateLoyaltyMemberStamps(params: {
   programSlug: string
@@ -195,58 +248,67 @@ export async function updateLoyaltyMemberStamps(params: {
   const { token, error: tokenError } = await getGoogleWalletAccessToken()
   if (tokenError || !token) return { success: false, error: tokenError }
 
-  const objectSuffix = sanitizeWalletId(
-    `loyalty_${params.programSlug}_${params.customerPhone.replace(/\D/g, '') || 'client'}`
-  )
-  const objectId = `${issuerId}.${objectSuffix}`
+  const cleanPhone = params.customerPhone.replace(/\D/g, '') || 'client'
+  const candidateObjectSuffixes = [
+    sanitizeWalletId(`loyalty_${params.programSlug}_${cleanPhone}_v4`),
+    sanitizeWalletId(`loyalty_${params.programSlug}_${cleanPhone}_v2`),
+    sanitizeWalletId(`loyalty_${params.programSlug}_${cleanPhone}`),
+  ]
+
+  const patchPayload = {
+    loyaltyPoints: {
+      label: 'Sellos Acumulados',
+      balance: {
+        string: `${params.newStamps} de ${params.totalRequired} sellos ⭐`,
+      },
+    },
+    textModulesData: [
+      {
+        header: '🎁 Premio por Completar',
+        body: params.rewardTitle,
+      },
+      {
+        header: 'Progreso del Club',
+        body: `Llevas ${params.newStamps} de ${params.totalRequired} sellos acumulados en tus visitas.`,
+      },
+    ],
+  }
 
   try {
-    const url = `https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/${encodeURIComponent(objectId)}`
-    const patchPayload = {
-      loyaltyPoints: {
-        label: 'Sellos Acumulados',
-        balance: {
-          string: `${params.newStamps} de ${params.totalRequired} sellos ⭐`,
+    let lastErr: string | undefined
+    for (const suffix of candidateObjectSuffixes) {
+      const objectId = `${issuerId}.${suffix}`
+      const url = `https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/${encodeURIComponent(objectId)}`
+      const res = await fetch(url, {
+        method: 'PATCH',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
         },
-      },
-      textModulesData: [
-        {
-          header: '🎁 Premio por Completar',
-          body: params.rewardTitle,
-        },
-        {
-          header: 'Progreso del Club',
-          body: `Llevas ${params.newStamps} de ${params.totalRequired} sellos acumulados en tus visitas.`,
-        },
-      ],
+        body: JSON.stringify(patchPayload),
+      })
+      const result = await res.json().catch(() => ({}))
+      if (res.ok) {
+        return { success: true, data: result }
+      }
+      lastErr = result?.error?.message
+      if (res.status !== 404) break
     }
 
-    const res = await fetch(url, {
-      method: 'PATCH',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(patchPayload),
-    })
-
-    const result = await res.json()
-    if (!res.ok) {
-      // Si el objeto aún no existe en Google Wallet (porque el usuario no ha pulsado Guardar en su teléfono), no es un error crítico
-      return { success: false, error: result?.error?.message, data: result }
-    }
-
-    return { success: true, data: result }
+    return { success: false, error: lastErr }
   } catch (err: any) {
     return { success: false, error: err.message }
   }
 }
 
 /**
- * Envía un mensaje Push a todas las personas que guardaron una vCard profesional en su Google Wallet
+ * Envía una notificación Push real (TEXT_AND_NOTIFY) a todas las personas que guardaron
+ * una vCard en su Google Wallet, resolviendo automáticamente _v4, _v3, _v2 y legacy,
+ * notificando tanto a los objetos activos (para alerta en pantalla de bloqueo) como a la clase.
  */
 export async function sendVCardPushMessage(params: {
   vcardSlug: string
+  issuerName?: string
   title: string
   body: string
   actionUrl?: string
@@ -255,6 +317,7 @@ export async function sendVCardPushMessage(params: {
   success: boolean
   error?: string
   needsApiEnable?: boolean
+  recipientsNotified?: number
   data?: any
 }> {
   const issuerId = process.env.GOOGLE_WALLET_ISSUER_ID
@@ -267,51 +330,179 @@ export async function sendVCardPushMessage(params: {
     return { success: false, error: tokenError || 'No se pudo obtener autorización de Google.' }
   }
 
-  const classSuffix = sanitizeWalletId(`vcard_${params.vcardSlug}_v2`)
-  const classId = `${issuerId}.${classSuffix}`
+  const candidateSuffixes = [
+    sanitizeWalletId(`vcard_${params.vcardSlug}_v4`),
+    sanitizeWalletId(`vcard_${params.vcardSlug}_v3`),
+    sanitizeWalletId(`vcard_${params.vcardSlug}_v2`),
+    sanitizeWalletId(`vcard_${params.vcardSlug}`),
+  ]
+
+  const formattedBody = params.actionUrl
+    ? `${params.body}\n\n👉 ${params.actionLabel || 'Abrir Enlace'}: ${params.actionUrl}`
+    : params.body
+
+  const msgId = `vc_${Date.now()}`
 
   try {
-    const url = `https://walletobjects.googleapis.com/walletobjects/v1/genericClass/${encodeURIComponent(classId)}/addMessage`
-    const formattedBody = params.actionUrl
-      ? `${params.body}\n\n👉 ${params.actionLabel || 'Ver Enlace'}: ${params.actionUrl}`
-      : params.body
+    let matchedClasses = 0
+    let objectsNotified = 0
+    let lastResult: any = null
 
-    const payload = {
-      message: {
+    for (const suffix of candidateSuffixes) {
+      const classId = `${issuerId}.${suffix}`
+
+      // 1. Verificar si esta versión de clase existe en Google Wallet
+      const checkRes = await fetch(
+        `https://walletobjects.googleapis.com/walletobjects/v1/genericClass/${encodeURIComponent(classId)}`,
+        {
+          method: 'GET',
+          headers: { Authorization: `Bearer ${token}` },
+        }
+      )
+
+      if (checkRes.status === 404) {
+        continue
+      }
+
+      if (!checkRes.ok) {
+        const errBody = await checkRes.json().catch(() => ({}))
+        const errorMsg = errBody?.error?.message || 'Error consultando Google Wallet API'
+        const isApiDisabled =
+          errBody?.error?.status === 'PERMISSION_DENIED' &&
+          errorMsg.includes('Google Wallet API has not been used')
+        return {
+          success: false,
+          error: errorMsg,
+          needsApiEnable: isApiDisabled,
+          data: errBody,
+        }
+      }
+
+      matchedClasses += 1
+
+      // 2. Listar todos los pases (genericObject) activos bajo esta clase y disparar TEXT_AND_NOTIFY
+      //    (En Generic Passes de Google Wallet, la alerta Push en pantalla de bloqueo se dispara a nivel Object)
+      const listObjRes = await fetch(
+        `https://walletobjects.googleapis.com/walletobjects/v1/genericObject?classId=${encodeURIComponent(classId)}`,
+        {
+          method: 'GET',
+          headers: { Authorization: `Bearer ${token}` },
+        }
+      )
+
+      if (listObjRes.ok) {
+        const listObjData = await listObjRes.json().catch(() => ({}))
+        const objects: any[] = Array.isArray(listObjData?.resources) ? listObjData.resources : []
+
+        for (const obj of objects) {
+          if (!obj?.id) continue
+
+          // Si incluye URL de acción, actualizar también los botones interactivos del pase
+          if (params.actionUrl && /^https?:\/\//i.test(params.actionUrl)) {
+            const existingUris: any[] = Array.isArray(obj?.linksModuleData?.uris)
+              ? obj.linksModuleData.uris.filter((u: any) => u?.uri !== params.actionUrl)
+              : []
+            const updatedUris = [
+              {
+                uri: params.actionUrl,
+                description: params.actionLabel || params.title,
+              },
+              ...existingUris.slice(0, 4),
+            ]
+            await fetch(
+              `https://walletobjects.googleapis.com/walletobjects/v1/genericObject/${encodeURIComponent(obj.id)}`,
+              {
+                method: 'PATCH',
+                headers: {
+                  Authorization: `Bearer ${token}`,
+                  'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                  linksModuleData: { uris: updatedUris },
+                }),
+              }
+            ).catch(() => {})
+          }
+
+          const objMsg = await postWalletMessageWithNotifyFallback({
+            endpointUrl: `https://walletobjects.googleapis.com/walletobjects/v1/genericObject/${encodeURIComponent(obj.id)}/addMessage`,
+            token,
+            header: params.title,
+            body: formattedBody,
+            msgId,
+          })
+
+          if (objMsg.ok) {
+            objectsNotified += 1
+            lastResult = objMsg.result
+          }
+        }
+      }
+
+      // 3. Registrar también el mensaje en la clase para futuros contactos que guarden el pase
+      const classMsg = await postWalletMessageWithNotifyFallback({
+        endpointUrl: `https://walletobjects.googleapis.com/walletobjects/v1/genericClass/${encodeURIComponent(classId)}/addMessage`,
+        token,
         header: params.title,
         body: formattedBody,
-        kind: 'walletobjects#message',
-        messageType: 'TEXT',
-      },
-    }
-
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(payload),
-    })
-
-    const result = await res.json()
-
-    if (!res.ok) {
-      const errorMsg = result?.error?.message || 'Error desconocido de Google Wallet API'
-      const isApiDisabled =
-        result?.error?.status === 'PERMISSION_DENIED' &&
-        errorMsg.includes('Google Wallet API has not been used')
-      return {
-        success: false,
-        error: errorMsg,
-        needsApiEnable: isApiDisabled,
-        data: result,
+        msgId,
+      })
+      if (classMsg.ok) {
+        lastResult = classMsg.result
       }
     }
 
-    return { success: true, data: result }
+    // 4. Si aún nadie había guardado esta vCard en Google Wallet, inicializar la clase _v4 automáticamente
+    if (matchedClasses === 0) {
+      const v4ClassId = `${issuerId}.${sanitizeWalletId(`vcard_${params.vcardSlug}_v4`)}`
+      const createClassRes = await fetch(
+        'https://walletobjects.googleapis.com/walletobjects/v1/genericClass',
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            id: v4ClassId,
+            issuerName: params.issuerName || 'OmniTag',
+            reviewStatus: 'UNDER_REVIEW',
+          }),
+        }
+      )
+
+      if (createClassRes.ok) {
+        const classMsg = await postWalletMessageWithNotifyFallback({
+          endpointUrl: `https://walletobjects.googleapis.com/walletobjects/v1/genericClass/${encodeURIComponent(v4ClassId)}/addMessage`,
+          token,
+          header: params.title,
+          body: formattedBody,
+          msgId,
+        })
+        return {
+          success: true,
+          recipientsNotified: 0,
+          data: classMsg.result,
+        }
+      }
+
+      return {
+        success: false,
+        error:
+          'Aún ningún contacto ha guardado esta vCard en Google Wallet. Abre tu vCard pública en un teléfono Android y toca "Añadir a Google Wallet" para activar los pases.',
+      }
+    }
+
+    return {
+      success: true,
+      recipientsNotified: objectsNotified,
+      data: lastResult,
+    }
   } catch (err: any) {
     console.error('Error enviando mensaje push a vCard en Google Wallet:', err)
-    return { success: false, error: err.message || 'Fallo de conexión al enviar el mensaje push.' }
+    return {
+      success: false,
+      error: err.message || 'Fallo de conexión al enviar el mensaje push.',
+    }
   }
 }

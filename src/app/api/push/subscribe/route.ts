@@ -1,10 +1,13 @@
 import { createClient } from '@/lib/supabase/server'
+import { getAdminClient } from '@/lib/supabase/admin'
 import { NextRequest, NextResponse } from 'next/server'
 
 export async function POST(request: NextRequest) {
   try {
     const supabase = await createClient()
-    const { data: { user } } = await supabase.auth.getUser()
+    const {
+      data: { user },
+    } = await supabase.auth.getUser()
 
     if (!user) {
       return NextResponse.json({ error: 'No autenticado' }, { status: 401 })
@@ -17,21 +20,30 @@ export async function POST(request: NextRequest) {
     }
 
     const userAgent = request.headers.get('user-agent') || ''
+    const payload = {
+      user_id: user.id,
+      endpoint: subscription.endpoint,
+      p256dh: subscription.keys.p256dh,
+      auth: subscription.keys.auth,
+      user_agent: userAgent,
+      updated_at: new Date().toISOString(),
+    }
 
-    const { error } = await supabase
+    // Usar adminClient tras verificar identidad con auth.getUser() para evitar fallos silenciosos de RLS en upsert (UPDATE)
+    const admin = getAdminClient()
+    const { error: adminError } = await admin
       .from('push_subscriptions')
-      .upsert({
-        user_id: user.id,
-        endpoint: subscription.endpoint,
-        p256dh: subscription.keys.p256dh,
-        auth: subscription.keys.auth,
-        user_agent: userAgent,
-        updated_at: new Date().toISOString()
-      }, { onConflict: 'endpoint' })
+      .upsert(payload, { onConflict: 'endpoint' })
 
-    if (error) {
-      console.error('Error guardando push_subscription:', error)
-      return NextResponse.json({ error: error.message }, { status: 500 })
+    if (adminError) {
+      const { error } = await supabase
+        .from('push_subscriptions')
+        .upsert(payload, { onConflict: 'endpoint' })
+
+      if (error) {
+        console.error('Error guardando push_subscription:', error)
+        return NextResponse.json({ error: error.message }, { status: 500 })
+      }
     }
 
     return NextResponse.json({ success: true })
@@ -44,7 +56,9 @@ export async function POST(request: NextRequest) {
 export async function DELETE(request: NextRequest) {
   try {
     const supabase = await createClient()
-    const { data: { user } } = await supabase.auth.getUser()
+    const {
+      data: { user },
+    } = await supabase.auth.getUser()
 
     if (!user) {
       return NextResponse.json({ error: 'No autenticado' }, { status: 401 })
@@ -53,7 +67,8 @@ export async function DELETE(request: NextRequest) {
     const { endpoint } = await request.json()
 
     if (endpoint) {
-      await supabase
+      const admin = getAdminClient()
+      await admin
         .from('push_subscriptions')
         .delete()
         .eq('endpoint', endpoint)

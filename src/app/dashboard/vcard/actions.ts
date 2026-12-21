@@ -274,9 +274,15 @@ export async function sendVCardCampaignPush(formData: FormData) {
     return { success: false, error: 'Tarjeta vCard no encontrada o no tienes permisos.' }
   }
 
-  // Enviar mensaje push a Google Wallet
+  // Enviar mensaje push a Google Wallet (resuelve _v4, _v3, _v2 y legacy + TEXT_AND_NOTIFY en objetos activos)
+  const issuerDisplay =
+    vcard.company_name ||
+    [vcard.first_name, vcard.last_name].filter(Boolean).join(' ') ||
+    'OmniTag'
+
   const result = await sendVCardPushMessage({
     vcardSlug: vcard.slug,
+    issuerName: issuerDisplay,
     title,
     body,
     actionUrl,
@@ -284,7 +290,7 @@ export async function sendVCardCampaignPush(formData: FormData) {
   })
 
   // Registrar en historial de campañas de la base de datos
-  await supabase.from('vcard_messages').insert({
+  await db.from('vcard_messages').insert({
     vcard_id: vcard.id,
     user_id: user.id,
     title,
@@ -307,6 +313,9 @@ export async function sendVCardCampaignPush(formData: FormData) {
 
   return {
     success: true,
-    message: '¡Notificación enviada con éxito a las billeteras de tus contactos!'
+    message:
+      result.recipientsNotified === 0
+        ? '¡Mensaje publicado en tu pase Google Wallet! Lo verán todos los contactos que añadan tu vCard a su billetera.'
+        : '¡Notificación Push enviada con éxito a las billeteras Google Wallet de tus contactos!'
   }
 }
