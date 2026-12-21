@@ -1,5 +1,7 @@
+import { Suspense } from 'react'
 import { createClient } from '@/lib/supabase/server'
 import DashboardNavbar from '@/components/DashboardNavbar'
+import DashboardLoading from './loading'
 import PushNotificationPrompt from '@/components/PushNotificationPrompt'
 import PwaInstallPrompt from '@/components/PwaInstallPrompt'
 import GlobalToast from '@/components/GlobalToast'
@@ -24,10 +26,14 @@ export default async function DashboardLayout({
   const isAdminInAgencyMode = Boolean(realIsAdmin && cookieStore.get(ADMIN_AGENCY_MODE_COOKIE)?.value === 'true')
   const showMasterAdminSidebar = Boolean(realIsAdmin && !isImpersonating && !isAdminInAgencyMode)
 
-  // Obtener estado del plan del usuario efectivo y su configuración de Marca Blanca / Distribuidor
+  // Obtener estado del plan y Marca Blanca en 0ms reutilizando profileSnapshot y user_metadata ya verificados
   const [planInfo, whiteLabelInfo] = await Promise.all([
-    getUserPlanInfo(supabase, effectiveUser?.id),
-    resolveUserWhiteLabel(effectiveUser?.id, realIsAdmin && !isImpersonating)
+    getUserPlanInfo(supabase, effectiveUser?.id, effectiveUser?.profileSnapshot),
+    resolveUserWhiteLabel(
+      effectiveUser?.id,
+      realIsAdmin && !isImpersonating,
+      effectiveUser?.user_metadata
+    )
   ])
 
   // Detectar si está en la página de facturación para permitirle pagar
@@ -95,7 +101,9 @@ export default async function DashboardLayout({
                 expiresAt={planInfo.expiresAt} 
               />
             ) : (
-              children
+              <Suspense fallback={<DashboardLoading />}>
+                {children}
+              </Suspense>
             )}
           </div>
         </main>

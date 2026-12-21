@@ -94,15 +94,96 @@ export function invalidatePublicBrandCache(ownerId?: string) {
   }
   try {
     revalidateTag('public-brand', { expire: 0 })
+    revalidateTag('user-plan', { expire: 0 })
+    revalidateTag('reseller-directory', { expire: 0 })
     if (ownerId) {
       revalidateTag(`public-brand:${ownerId}`, { expire: 0 })
+      revalidateTag(`user-plan:${ownerId}`, { expire: 0 })
     }
   } catch {
     // Ignorar fuera de contexto de Server Action / Route Handler
   }
 }
 
-async function computeUserWhiteLabelUncached(userId?: string | null, isAdmin = false): Promise<UserWhiteLabelResult> {
+async function buildUserWhiteLabelFromMeta(
+  meta: Record<string, any>,
+  isAdmin: boolean
+): Promise<UserWhiteLabelResult> {
+  const isReseller = Boolean(isAdmin || meta.is_reseller)
+  const resellerQuota = Number(meta.reseller_quota || (isReseller ? 25 : 0))
+  const resellerExpiresAt = (meta.reseller_expires_at as string) || null
+  const now = new Date()
+  const isResellerActive = Boolean(
+    isReseller && (!resellerExpiresAt || new Date(resellerExpiresAt) > now)
+  )
+
+  const ownBrandConfig: WhiteLabelBrandConfig = {
+    ...DEFAULT_OMNITAG_BRAND,
+    ...(meta.white_label_config || {}),
+  }
+
+  const parentResellerId = (meta.parent_reseller_id as string) || null
+
+  // 1. Sub-cliente de Distribuidor: reutilizar getPartnerBrandById (Data Cache de 300s) en vez de admin.getUserById en frío
+  if (parentResellerId && !isAdmin) {
+    const cachedParentBrand = await getPartnerBrandById(parentResellerId)
+    const inheritedBrand: WhiteLabelBrandConfig = {
+      ...DEFAULT_OMNITAG_BRAND,
+      ...(cachedParentBrand || {}),
+      brand_name: cachedParentBrand?.brand_name || 'Agencia Partner',
+      hide_omnitag_branding: true,
+    }
+    return {
+      activeBrand: inheritedBrand,
+      isWhiteLabeledClient: true,
+      isReseller: false,
+      isResellerActive: false,
+      resellerQuota: 0,
+      resellerExpiresAt: null,
+      ownBrandConfig: inheritedBrand,
+      parentResellerId,
+    }
+  }
+
+  // 2. Distribuidor con su propia marca configurada
+  if (
+    isReseller &&
+    !isAdmin &&
+    ownBrandConfig.brand_name &&
+    ownBrandConfig.brand_name !== 'OmniTag'
+  ) {
+    return {
+      activeBrand: {
+        ...ownBrandConfig,
+        hide_omnitag_branding: true,
+      },
+      isWhiteLabeledClient: true,
+      isReseller,
+      isResellerActive,
+      resellerQuota,
+      resellerExpiresAt,
+      ownBrandConfig,
+      parentResellerId,
+    }
+  }
+
+  // 3. Super Admin o cliente directo de OmniTag
+  return {
+    activeBrand: DEFAULT_OMNITAG_BRAND,
+    isWhiteLabeledClient: false,
+    isReseller,
+    isResellerActive,
+    resellerQuota,
+    resellerExpiresAt,
+    ownBrandConfig,
+    parentResellerId,
+  }
+}
+
+async function computeUserWhiteLabelUncached(
+  userId?: string | null,
+  isAdmin = false
+): Promise<UserWhiteLabelResult> {
   const defaultResult = {
     activeBrand: DEFAULT_OMNITAG_BRAND,
     isWhiteLabeledClient: false,
@@ -120,79 +201,24 @@ async function computeUserWhiteLabelUncached(userId?: string | null, isAdmin = f
     const adminClient = getAdminClient()
     const { data: authData } = await adminClient.auth.admin.getUserById(userId)
     const meta = authData?.user?.user_metadata || {}
-
-    const isReseller = Boolean(isAdmin || meta.is_reseller)
-    const resellerQuota = Number(meta.reseller_quota || (isReseller ? 25 : 0))
-    const resellerExpiresAt = (meta.reseller_expires_at as string) || null
-    const now = new Date()
-    const isResellerActive = Boolean(
-      isReseller && (!resellerExpiresAt || new Date(resellerExpiresAt) > now)
-    )
-
-    const ownBrandConfig: WhiteLabelBrandConfig = {
-      ...DEFAULT_OMNITAG_BRAND,
-      ...(meta.white_label_config || {}),
-    }
-
-    const parentResellerId = (meta.parent_reseller_id as string) || null
-
-    // 1. Si el usuario es sub-cliente de un Distribuidor, hereda la marca del Distribuidor
-    if (parentResellerId && !isAdmin) {
-      const { data: parentAuth } = await adminClient.auth.admin.getUserById(parentResellerId)
-      const parentMeta = parentAuth?.user?.user_metadata || {}
-      const inheritedBrand: WhiteLabelBrandConfig = {
-        ...DEFAULT_OMNITAG_BRAND,
-        ...(parentMeta.white_label_config || {}),
-        brand_name: parentMeta.white_label_config?.brand_name || 'Agencia Partner',
-        hide_omnitag_branding: true,
-      }
-      return {
-        activeBrand: inheritedBrand,
-        isWhiteLabeledClient: true,
-        isReseller: false,
-        isResellerActive: false,
-        resellerQuota: 0,
-        resellerExpiresAt: null,
-        ownBrandConfig: inheritedBrand,
-        parentResellerId,
-      }
-    }
-
-    // 2. Si el usuario es un Distribuidor (y NO es el Super Admin de OmniTag), ve su propia marca en su panel si ya la configuró
-    if (isReseller && !isAdmin && ownBrandConfig.brand_name && ownBrandConfig.brand_name !== 'OmniTag') {
-      return {
-        activeBrand: {
-          ...ownBrandConfig,
-          hide_omnitag_branding: true,
-        },
-        isWhiteLabeledClient: true,
-        isReseller,
-        isResellerActive,
-        resellerQuota,
-        resellerExpiresAt,
-        ownBrandConfig,
-        parentResellerId,
-      }
-    }
-
-    // 3. Super Admin de OmniTag o cliente directo de OmniTag -> ve la marca oficial OmniTag
-    return {
-      activeBrand: DEFAULT_OMNITAG_BRAND,
-      isWhiteLabeledClient: false,
-      isReseller,
-      isResellerActive,
-      resellerQuota,
-      resellerExpiresAt,
-      ownBrandConfig,
-      parentResellerId,
-    }
+    return await buildUserWhiteLabelFromMeta(meta, isAdmin)
   } catch {
     return defaultResult
   }
 }
 
+const fetchUserWhiteLabelNextCached = unstable_cache(
+  async (userId: string, isAdmin: boolean) => computeUserWhiteLabelUncached(userId, isAdmin),
+  ['omnitag-user-wl-v2'],
+  { revalidate: 60, tags: ['public-brand'] }
+)
+
 const resolveUserWhiteLabelPerRequest = cache(
-  async (userId: string, isAdmin: boolean): Promise<UserWhiteLabelResult> => {
+  async (
+    userId: string,
+    isAdmin: boolean,
+    knownMetaJson?: string
+  ): Promise<UserWhiteLabelResult> => {
     const key = `${userId}:${isAdmin}`
     const store = getUserWlMemMap()
     const now = Date.now()
@@ -200,7 +226,12 @@ const resolveUserWhiteLabelPerRequest = cache(
     if (hit && hit.expiresAt > now) {
       return hit.value
     }
-    const resolved = await computeUserWhiteLabelUncached(userId, isAdmin)
+
+    // Fast-path 0ms: si ya tenemos user_metadata de supabase.auth.getUser(), evitamos llamar a admin.getUserById()
+    const resolved = knownMetaJson
+      ? await buildUserWhiteLabelFromMeta(JSON.parse(knownMetaJson), isAdmin)
+      : await fetchUserWhiteLabelNextCached(userId, isAdmin)
+
     store.set(key, { expiresAt: now + USER_WL_L1_TTL_MS, value: resolved })
     return resolved
   }
@@ -208,10 +239,12 @@ const resolveUserWhiteLabelPerRequest = cache(
 
 export async function resolveUserWhiteLabel(
   userId?: string | null,
-  isAdmin = false
+  isAdmin = false,
+  knownUserMetadata?: Record<string, any> | null
 ): Promise<UserWhiteLabelResult> {
   if (!userId) return computeUserWhiteLabelUncached(undefined, isAdmin)
-  return resolveUserWhiteLabelPerRequest(userId, isAdmin)
+  const metaJson = knownUserMetadata ? JSON.stringify(knownUserMetadata) : undefined
+  return resolveUserWhiteLabelPerRequest(userId, isAdmin, metaJson)
 }
 
 async function fetchPublicBrandUncached(ownerId: string): Promise<PublicBrandResult> {

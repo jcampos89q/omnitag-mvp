@@ -5,26 +5,20 @@ import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { ShieldCheck, Users, Zap, Smartphone, Coffee, UserCircle, Activity, HeartHandshake, DollarSign, ArrowLeft, Gift, CreditCard } from 'lucide-react'
+import { getEffectiveUser } from '@/lib/auth/effectiveUser'
 import AdminCreationsHub, { AdminCreationsData } from './AdminCreationsHub'
 import { AdminUser } from './AdminUserTable'
 import { AdminBankTransfer } from './AdminBankTransfers'
 
 export default async function AdminDashboardPage() {
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const { user, isRealAdmin } = await getEffectiveUser(supabase)
 
   if (!user) {
     redirect('/login')
   }
 
-  // Verificar si es administrador
-  const { data: profile } = await supabase
-    .from('users')
-    .select('is_admin')
-    .eq('id', user.id)
-    .single()
-
-  if (!profile?.is_admin) {
+  if (!isRealAdmin) {
     return (
       <div className="bg-white rounded-2xl p-8 border border-gray-200 text-center max-w-lg mx-auto mt-12 shadow-sm">
         <div className="w-12 h-12 bg-red-50 text-red-500 rounded-full flex items-center justify-center mx-auto mb-4">

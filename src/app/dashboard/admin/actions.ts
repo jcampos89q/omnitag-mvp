@@ -3,6 +3,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { revalidatePath } from 'next/cache'
 import { sendPushNotificationToUser } from '@/lib/push'
+import { invalidatePublicBrandCache } from '@/lib/whitelabel'
 
 export async function toggleUserPlan(formData: FormData) {
   const supabase = await createClient()
@@ -50,6 +51,7 @@ export async function toggleUserPlan(formData: FormData) {
     console.error('Error enviando push en admin plan toggle:', err)
   }
 
+  invalidatePublicBrandCache(targetUserId)
   revalidatePath('/dashboard/admin')
   revalidatePath('/dashboard/billing')
   revalidatePath('/dashboard')
@@ -86,6 +88,7 @@ export async function activateUserProCash(targetUserId: string) {
     console.error('Error enviando push:', err)
   }
 
+  invalidatePublicBrandCache(targetUserId)
   revalidatePath('/dashboard/admin')
   revalidatePath('/dashboard/billing')
   revalidatePath('/dashboard')
@@ -129,6 +132,7 @@ export async function grantTrialExtension(formData: FormData) {
     console.error('Error enviando push en prórroga:', err)
   }
 
+  invalidatePublicBrandCache(targetUserId)
   revalidatePath('/dashboard/admin')
   revalidatePath('/dashboard/billing')
   revalidatePath('/dashboard')

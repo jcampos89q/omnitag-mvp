@@ -66,9 +66,9 @@ export default async function DashboardPage() {
 
   // 1. Obtener plan, giro del negocio y diccionario i18n (reutiliza getEffectiveUser, getUserPlanInfo y resolveUserWhiteLabel ya resueltos en Layout en 0ms)
   const [planInfo, cookieStore, wlInfo, { dict, locale }] = await Promise.all([
-    getUserPlanInfo(supabase, user.id),
+    getUserPlanInfo(supabase, user.id, user.profileSnapshot),
     cookies(),
-    resolveUserWhiteLabel(user.id, false),
+    resolveUserWhiteLabel(user.id, false, user.user_metadata),
     getServerDictionary()
   ])
   const profile = user
@@ -353,15 +353,7 @@ export default async function DashboardPage() {
     )
   }
 
-  // 2. Obtener dispositivos del usuario para verificar quejas pendientes
-  const { data: userDevices } = await supabase
-    .from('devices')
-    .select('id')
-    .eq('user_id', user.id)
-
-  const userDeviceIds = userDevices?.map(d => d.id) || []
-
-  // Obtener conteos básicos y conteos específicos según industria
+  // 2. Obtener conteos básicos y quejas pendientes en 1 sola ola paralela (sin consulta secuencial previa)
   const [
     { count: devicesCount }, 
     { count: leadsCount },
@@ -369,13 +361,11 @@ export default async function DashboardPage() {
     { count: vcardsCount },
     { count: feedbackCount }
   ] = await Promise.all([
-    supabase.from('devices').select('*', { count: 'exact', head: true }).eq('user_id', user.id),
-    supabase.from('leads').select('*, vcards!inner(user_id)', { count: 'exact', head: true }).eq('vcards.user_id', user.id),
-    supabase.from('menus').select('*', { count: 'exact', head: true }).eq('user_id', user.id),
-    supabase.from('vcards').select('*', { count: 'exact', head: true }).eq('user_id', user.id),
-    userDeviceIds.length > 0 
-      ? supabase.from('private_feedbacks').select('*', { count: 'exact', head: true }).in('device_id', userDeviceIds)
-      : Promise.resolve({ count: 0 })
+    supabase.from('devices').select('id', { count: 'exact', head: true }).eq('user_id', user.id),
+    supabase.from('leads').select('id, vcards!inner(user_id)', { count: 'exact', head: true }).eq('vcards.user_id', user.id),
+    supabase.from('menus').select('id', { count: 'exact', head: true }).eq('user_id', user.id),
+    supabase.from('vcards').select('id', { count: 'exact', head: true }).eq('user_id', user.id),
+    supabase.from('private_feedbacks').select('id, devices!inner(user_id)', { count: 'exact', head: true }).eq('devices.user_id', user.id)
   ])
 
   const localizedIndustryName = getLocalizedIndustryName(userIndustry, isEn)

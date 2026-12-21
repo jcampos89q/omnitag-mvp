@@ -4,11 +4,55 @@ import { createClient } from '@/lib/supabase/server'
 import { getAdminClient } from '@/lib/supabase/admin'
 import { redirect } from 'next/navigation'
 import { cookies } from 'next/headers'
+import { unstable_cache } from 'next/cache'
 import Link from 'next/link'
 import { Building2, Check, Sparkles, ArrowRight, ShieldCheck } from 'lucide-react'
 import { getEffectiveUser, ADMIN_AGENCY_MODE_COOKIE } from '@/lib/auth/effectiveUser'
 import { resolveUserWhiteLabel } from '@/lib/whitelabel'
 import ResellerDashboardClient, { SubClientItem, DistributorSummaryItem } from './ResellerDashboardClient'
+
+interface CompactDirectorySnapshot {
+  allAuthUsers: {
+    id: string
+    email?: string
+    created_at: string
+    user_metadata?: Record<string, any>
+  }[]
+  publicUsers: {
+    id: string
+    email?: string | null
+    full_name?: string | null
+    industry?: string | null
+    subscription_expires_at?: string | null
+    trial_expires_at?: string | null
+    created_at?: string | null
+  }[]
+}
+
+const fetchResellerDirectoryNextCached = unstable_cache(
+  async (): Promise<CompactDirectorySnapshot> => {
+    const adminClient = getAdminClient()
+    const [{ data: authList }, { data: publicUsersRows }] = await Promise.all([
+      adminClient.auth.admin.listUsers({ perPage: 1000 }),
+      adminClient
+        .from('users')
+        .select('id, email, full_name, industry, subscription_expires_at, trial_expires_at, created_at')
+        .order('created_at', { ascending: false }),
+    ])
+
+    return {
+      allAuthUsers: (authList?.users || []).map((u) => ({
+        id: u.id,
+        email: u.email,
+        created_at: u.created_at,
+        user_metadata: u.user_metadata || {},
+      })),
+      publicUsers: publicUsersRows || [],
+    }
+  },
+  ['omnitag-reseller-directory-v2'],
+  { revalidate: 60, tags: ['public-brand', 'reseller-directory'] }
+)
 
 export default async function ResellerPage({
   searchParams,
@@ -32,7 +76,11 @@ export default async function ResellerPage({
   }
 
   const isAdmin = Boolean(isRealAdmin) && !isImpersonating
-  const wlInfo = await resolveUserWhiteLabel(effectiveUser.id, isAdmin)
+  const wlInfo = await resolveUserWhiteLabel(
+    effectiveUser.id,
+    isAdmin,
+    effectiveUser.user_metadata
+  )
 
   // Si el usuario NO es Distribuidor ni Super Admin, mostrar página de venta de la Licencia Partner Marca Blanca
   if (!wlInfo.isReseller && !isAdmin) {
@@ -108,26 +156,18 @@ export default async function ResellerPage({
     )
   }
 
-  // Obtener lista de usuarios con caché L1 ultrarrápida (20s, invalidada al instante al crear/editar agencias o sub-clientes)
+  // Obtener directorio desde caché L1 (20s) + Data Cache persistente de Vercel (60s entre arranques en frío)
   const g = globalThis as Record<string, unknown>
   const nowMs = Date.now()
   let cachedUsersSnapshot = g.__omnitagResellerUsersL1 as
-    | { expiresAt: number; allAuthUsers: any[]; publicUsers: any[] }
+    | ({ expiresAt: number } & CompactDirectorySnapshot)
     | undefined
 
   if (!cachedUsersSnapshot || cachedUsersSnapshot.expiresAt <= nowMs) {
-    const adminClient = getAdminClient()
-    const [{ data: authList }, { data: publicUsersRows }] = await Promise.all([
-      adminClient.auth.admin.listUsers({ perPage: 1000 }),
-      adminClient
-        .from('users')
-        .select('id, email, full_name, industry, subscription_expires_at, trial_expires_at, created_at')
-        .order('created_at', { ascending: false }),
-    ])
+    const fresh = await fetchResellerDirectoryNextCached()
     cachedUsersSnapshot = {
       expiresAt: nowMs + 20_000,
-      allAuthUsers: authList?.users || [],
-      publicUsers: publicUsersRows || [],
+      ...fresh,
     }
     g.__omnitagResellerUsersL1 = cachedUsersSnapshot
   }

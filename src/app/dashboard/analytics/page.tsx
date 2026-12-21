@@ -13,14 +13,15 @@ export default async function AnalyticsPage() {
   const { user, isImpersonating } = await getEffectiveUser(supabase)
   const db = isImpersonating ? getAdminClient() : supabase
 
-  // 1. Obtener plan y privilegios del usuario (Admins siempre son PRO)
-  const { isPro, isAdmin } = await getUserPlanInfo(db, user?.id)
+  // 1. Obtener plan y privilegios del usuario (reutiliza caché L1 / Data Cache en 0ms)
+  const { isPro, isAdmin } = await getUserPlanInfo(db, user?.id, user?.profileSnapshot)
 
-  // 2. Obtener todas las visitas y escaneos de todos los recursos del usuario
+  // 2. Obtener visitas y escaneos acotados para evitar escaneos completos de tabla en memoria
   let scansQuery = db
     .from('scans')
     .select('id, device_id, vcard_id, menu_id, loyalty_program_id, source_type, os, country, scanned_at, user_agent')
     .order('scanned_at', { ascending: false })
+    .limit(1000)
 
   const shouldFilterToUser = !isAdmin || isImpersonating
 

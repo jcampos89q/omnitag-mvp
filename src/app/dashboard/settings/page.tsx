@@ -20,16 +20,19 @@ export default async function SettingsPage() {
 
   const db = isImpersonating ? getAdminClient() : supabase
 
-  const [{ data: profile }, { data: authTarget }, wlInfo, { locale }] = await Promise.all([
+  const [{ data: profile }, authTargetResult, wlInfo, { locale }] = await Promise.all([
     db
       .from('users')
       .select('industry, account_type, currency, currency_symbol, is_admin')
       .eq('id', user.id)
       .single(),
-    getAdminClient().auth.admin.getUserById(user.id),
-    resolveUserWhiteLabel(user.id, false),
+    user.user_metadata
+      ? Promise.resolve({ data: { user: { user_metadata: user.user_metadata } } })
+      : getAdminClient().auth.admin.getUserById(user.id),
+    resolveUserWhiteLabel(user.id, false, user.user_metadata),
     getServerDictionary()
   ])
+  const authTarget = authTargetResult.data
 
   const isEn = locale === 'en'
 

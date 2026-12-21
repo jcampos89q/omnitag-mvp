@@ -252,6 +252,7 @@ export function invalidatePublicScanCaches() {
     revalidateTag('public-vcards', { expire: 0 })
     revalidateTag('nfc-cards', { expire: 0 })
     revalidateTag('public-devices', { expire: 0 })
+    revalidateTag('user-plan', { expire: 0 })
   } catch {
     // Ignorar fuera de Server Actions / Route Handlers
   }
